@@ -2,6 +2,8 @@
 # Builds, validates and launches the workload on Antithesis.
 # Usage: scripts/launch.sh <max_compute_hours> "<description>"
 # Check the task's compute budget before running this.
+# --source is required for now: without it snouty sends antithesis.is_ephemeral as a string,
+# which the tenant's parameter type checking rejects ("Request validation failed").
 set -euo pipefail
 hours=${1:?usage: launch.sh <max_compute_hours> <description>}
 desc=${2:?usage: launch.sh <max_compute_hours> <description>}
@@ -12,6 +14,7 @@ snouty validate "$here/config" --timeout 10m
 sut_commit=$(git -C "$repo" merge-base HEAD origin/main 2>/dev/null || git -C "$repo" rev-parse HEAD)
 snouty launch --launcher basic_test --config "$here/config" \
   --test-name hyperswitch-payments \
+  --source hyperswitch \
   --description "$desc" \
   --max-compute-hours "$hours" \
   --fault-tolerance high_availability \
