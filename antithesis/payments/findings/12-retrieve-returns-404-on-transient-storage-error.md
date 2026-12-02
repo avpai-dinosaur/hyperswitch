@@ -79,4 +79,9 @@ written 1.6 s earlier. A fault stopped Redis at vtime 189.67 (container died at 
 returned 500 `HE_00` to the requests that needed a Redis lock at 189.89, and at 190.29 answered
 `GET /payments/pay_ant_000112` with `404 HE_02 Payment does not exist in our records`.
 
+The same run also shows the Postgres variant (input hash `7019518810904931764`, vtime
+`419.3562`): `pay_ant_000374`, on a Postgres-only merchant, created and acknowledged 9.4 s earlier;
+a fault stopped Postgres at vtime 419.17 and 0.19 s later router1 answered its retrieve with
+`404 HE_02 Payment does not exist in our records`.
+
 Known status: no matching public report found (searched juspay/hyperswitch issues and PRs).
