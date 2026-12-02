@@ -30,3 +30,4 @@ build/validate/launch every 20 minutes; meanwhile I test locally with a fault in
 | 06 | Drainer panics on Postgres connection timeout and leaves its shard locked | fault injection (panic hook), reproducer | confirmed |
 | 07 | Revoked API key keeps authenticating for up to ~1 h (stale cache write-back; open PR #14981) | fault injection, reproducer | confirmed, known fix pending |
 | 08 | Rejected amount update on a 3DS-pending payment still changes its amount; payment succeeds for an amount never charged | workload (processor ledger), reproducer | confirmed |
+| 09 | After a short Redis restart, routers never resubscribe to cache invalidations; revoked keys/config changes stay stale on every router | fault injection, reproducer | confirmed |
