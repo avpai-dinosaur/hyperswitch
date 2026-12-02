@@ -41,6 +41,19 @@ fn log(msg: impl AsRef<str>) {
     println!("[driver] {}", msg.as_ref());
 }
 
+/// An API key the driver created to test revocation.
+#[derive(Clone, Debug)]
+struct KeyRec {
+    merchant: usize,
+    key_id: String,
+    api_key: String,
+    /// When a revoke request was acknowledged.
+    revoked_at: Option<Instant>,
+}
+
+/// How long after an acknowledged revocation every router must reject the key.
+const REVOCATION_GRACE: Duration = Duration::from_secs(10);
+
 #[derive(Clone, Debug)]
 struct Merchant {
     id: String,
@@ -55,6 +68,7 @@ struct Workload {
     processor: String,
     merchants: Vec<Merchant>,
     state: Mutex<State>,
+    keys: Mutex<Vec<KeyRec>>,
     /// Rules hold it shared; the eventually takes it exclusively for a quiet system.
     quiesce: RwLock<()>,
     eventually_started: AtomicBool,
@@ -759,6 +773,78 @@ impl Workload {
         );
     }
 
+    /// Creates an API key, uses it on every router (so each caches it), then revokes it.
+    fn rotate_api_key(&self, tc: &TestCase) {
+        let m = tc.draw(gs::integers::<usize>().min_value(0).max_value(self.merchants.len() - 1));
+        let merchant_id = self.merchants[m].id.clone();
+        let router = self.draw_router(tc);
+        let resp = self.http.post(
+            &self.url(router, &format!("/api_keys/{merchant_id}")),
+            &admin(),
+            &json!({"name": "antithesis-rotating", "expiration": "2069-09-23T01:02:03.000Z"}),
+        );
+        let Resp::Ok(_, v) = resp else {
+            self.note_unknown("api key create", &resp);
+            return;
+        };
+        let (Some(key_id), Some(api_key)) = (v["key_id"].as_str(), v["api_key"].as_str()) else {
+            return;
+        };
+        let rec = KeyRec { merchant: m, key_id: key_id.to_owned(), api_key: api_key.to_owned(), revoked_at: None };
+        for r in 0..self.routers.len() {
+            let use_resp = self.http.get(&self.url(r, "/payments/list?limit=1"), &[("api-key", api_key)]);
+            assert_always!(
+                !matches!(use_resp, Resp::Client(401, _)),
+                "a new API key is accepted by every router",
+                &json!({"merchant": m, "key_id": key_id, "router": r, "response": use_resp.summary()})
+            );
+        }
+        let revoke_router = self.draw_router(tc);
+        let revoke = self.http.call(
+            reqwest::Method::DELETE,
+            &self.url(revoke_router, &format!("/api_keys/{merchant_id}/{key_id}")),
+            &admin(),
+            None,
+        );
+        tc.note(&format!("revoke {key_id} via r{revoke_router} -> {}", revoke.summary()));
+        let mut rec = rec;
+        if matches!(revoke, Resp::Ok(..)) {
+            rec.revoked_at = Some(Instant::now());
+            assert_sometimes!(true, "an API key is revoked");
+        } else {
+            self.note_unknown("api key revoke", &revoke);
+        }
+        self.keys.lock().push(rec);
+    }
+
+    /// A revoked key must stop working on every router.
+    fn probe_revoked_key(&self, tc: &TestCase) {
+        let candidates: Vec<KeyRec> = self
+            .keys
+            .lock()
+            .iter()
+            .filter(|k| k.revoked_at.is_some_and(|t| t.elapsed() > REVOCATION_GRACE))
+            .cloned()
+            .collect();
+        if candidates.is_empty() {
+            return;
+        }
+        let k = &candidates[tc.draw(gs::integers::<usize>().min_value(0).max_value(candidates.len() - 1))];
+        let router = self.draw_router(tc);
+        let resp = self.http.get(&self.url(router, "/payments/list?limit=1"), &[("api-key", k.api_key.as_str())]);
+        tc.note(&format!("probe revoked {} on r{router} -> {}", k.key_id, resp.summary()));
+        if resp.unknown() {
+            return;
+        }
+        assert_always!(
+            !matches!(resp, Resp::Ok(..)),
+            "a revoked API key is rejected by every router",
+            &json!({"merchant": k.merchant, "key_id": k.key_id, "router": router,
+                    "secs_since_revoke": k.revoked_at.map(|t| t.elapsed().as_secs_f64()),
+                    "response": resp.summary()})
+        );
+    }
+
     // ------------------------------------------------------------ eventually
 
     fn maybe_eventually(&self, tc: &TestCase) {
@@ -933,6 +1019,22 @@ impl Workload {
             &json!({"mismatches": mismatches.iter().take(20).collect::<Vec<_>>(), "count": mismatches.len()})
         );
 
+        // Revoked API keys are rejected by every router once faults stop.
+        let revoked: Vec<KeyRec> = self.keys.lock().iter().filter(|k| k.revoked_at.is_some()).cloned().collect();
+        let mut accepted = vec![];
+        for k in &revoked {
+            for r in 0..self.routers.len() {
+                if let Resp::Ok(..) = self.slow_http.get(&self.url(r, "/payments/list?limit=1"), &[("api-key", k.api_key.as_str())]) {
+                    accepted.push(json!({"key_id": k.key_id, "merchant": k.merchant, "router": r}));
+                }
+            }
+        }
+        assert_always!(
+            accepted.is_empty(),
+            "once faults stop, every router rejects revoked API keys",
+            &json!({"revoked": revoked.len(), "still_accepted": accepted})
+        );
+
         self.audit_processor();
         log("eventually: ending the timeline");
         std::process::exit(0);
@@ -1020,6 +1122,18 @@ impl Workload {
     fn r_audit_processor(&self, _tc: TestCase) {
         let _g = self.quiesce.read();
         self.audit_processor();
+    }
+
+    #[rule(groups = ["main"], weight = 1)]
+    fn r_rotate_api_key(&self, tc: TestCase) {
+        let _g = self.quiesce.read();
+        self.rotate_api_key(&tc);
+    }
+
+    #[rule(groups = ["main"], weight = 1)]
+    fn r_probe_revoked_key(&self, tc: TestCase) {
+        let _g = self.quiesce.read();
+        self.probe_revoked_key(&tc);
     }
 
     #[rule(groups = ["main"])]
@@ -1224,6 +1338,7 @@ fn main(tc: TestCase) {
         processor,
         merchants,
         state: Mutex::new(State::new()),
+        keys: Mutex::new(Vec::new()),
         quiesce: RwLock::new(()),
         eventually_started: AtomicBool::new(false),
         eventually_after: std::env::var("EVENTUALLY_AFTER_SECS")
