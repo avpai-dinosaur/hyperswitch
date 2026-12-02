@@ -14,5 +14,19 @@ config fails the same way, so the cause is on the tenant/API side (for example a
 or permission), not the workload.
 
 **Needs you:** check the tenant's compute cap / launch permissions, or contact
-<support@antithesis.com> with the trace id above. I retry the launch periodically; meanwhile I'm
-testing locally with a fault injector (`payments/scripts/local-chaos.sh`).
+<support@antithesis.com> with the trace id above. `~/hs-retry-launch.sh` retries the full
+build/validate/launch every 20 minutes; meanwhile I test locally with a fault injector
+(`payments/scripts/local-chaos.sh`).
+
+## Findings so far (`payments/findings/`)
+
+| # | Finding | How found | Confidence |
+|---|---------|-----------|------------|
+| 01 | KV mode: refunds can exceed the captured amount after the payment's Redis entry expires | workload (local + fault injection), reproducer | confirmed |
+| 02 | KV mode: duplicate `refund_id` returns 500 instead of 400 | workload smoke run, reproducer | confirmed |
+| 03 | Router can't start while Superposition is down despite `backup_file_path` | bring-up, reproducer | confirmed |
+| 04 | Scheduler producer panics with WARN + default log format; no task ever runs | workload (panic hook + eventually), reproducer | confirmed |
+| 05 | Scheduler tasks stranded in `processing` when a consumer dies mid-batch / append fails | fault injection, reproducer | confirmed |
+| 06 | Drainer panics on Postgres connection timeout and leaves its shard locked | fault injection (panic hook), reproducer | confirmed |
+| 07 | Revoked API key keeps authenticating for up to ~1 h (stale cache write-back; open PR #14981) | fault injection, reproducer | confirmed, known fix pending |
+| 08 | Rejected amount update on a 3DS-pending payment still changes its amount; payment succeeds for an amount never charged | workload (processor ledger), reproducer | confirmed |

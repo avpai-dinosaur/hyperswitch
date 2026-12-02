@@ -29,8 +29,8 @@ runs a warm-up payment on each router for each merchant, reports setup complete,
 `/workload-active`, then runs a concurrent state machine: create payments (with and without
 confirm, duplicate ids, the same id under the other merchant), confirm, retrieve (with and
 without `force_sync`), finish 3DS at the processor and return via the redirect endpoint,
-cancel, create refunds (full, partial, too large, duplicate ids; including on old payments,
-after KV entries could have expired), retrieve refunds, list payments, audit the processor.
+update the amount of unconfirmed payments, cancel, create refunds (full, partial, too large, duplicate ids; including on old payments,
+after KV entries could have expired), retrieve refunds, list payments, audit the processor, rotate and revoke API keys.
 Rare `eventually`: stops faults, waits for routers, then checks recovery and convergence,
 and ends the timeline.
 
@@ -43,7 +43,9 @@ the opposite of the processor's outcome; payment lists only show the merchant's 
 never repeat one, respect `limit`; the processor charges each payment at most once and never
 refunds more than it charged; once faults stop: routers recover, the scheduler resolves
 pending refunds, synced 3DS payments agree with the processor, acknowledged payments survive,
-the payments list (Postgres) agrees with retrieve (Redis-first). In Hyperswitch's own code
+the payments list (Postgres) agrees with retrieve (Redis-first), a succeeded payment was
+charged exactly its amount at the processor, every router rejects revoked API keys (also
+checked during the run, 10 s after revocation). In Hyperswitch's own code
 (`payments/sut/antithesis.patch`): router/scheduler/drainer never panic, the drainer parses
 every stream entry, drainer updates match a row, plus reachability markers on KV and drainer
 failure paths.
@@ -66,4 +68,9 @@ Instrumentation: Hyperswitch's crates and the driver crate are built with Antith
 coverage instrumentation (`sut/rustc-wrapper.sh` adds the flags to those crates only),
 `release-fast` profile (no LTO).
 
-**Findings** are in `payments/findings/`.
+**Local fault injection** (when Antithesis runs aren't available): `scripts/local-chaos.sh
+<secs> <seed>` kills, stops, pauses and disconnects SUT containers while the driver runs, then
+lets the eventually check recovery. `KEEP=1 DRIVER_TRACE=1 scripts/local-run.sh` keeps the stack
+up and logs every request for investigating a failure.
+
+**Findings** are in `payments/findings/` (summary table in `STATUS.md`).
