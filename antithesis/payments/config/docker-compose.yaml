@@ -1,0 +1,94 @@
+# Hyperswitch payments workload for Antithesis.
+#
+# Two router replicas, two drainers, the scheduler (producer + consumer), Postgres,
+# Redis and Superposition (config service), with a mock card processor the routers reach over the network, and
+# the driver. Faults: every container except `driver` and `processor`
+# (launch with --fault-exclusions '^(driver|processor)$').
+#
+# Images are built by antithesis/payments/scripts/build.sh; snouty pushes them.
+
+x-hyperswitch: &hyperswitch
+  image: hyperswitch-sut:latest
+  platform: linux/amd64
+  depends_on: [postgres, redis, superposition]
+
+services:
+  postgres:
+    container_name: postgres
+    hostname: postgres
+    image: hyperswitch-postgres:latest
+    platform: linux/amd64
+
+  redis:
+    container_name: redis
+    hostname: redis
+    image: redis:7.4-bookworm
+    platform: linux/amd64
+    # Durable: every write is fsynced before Redis replies, so a killed Redis loses
+    # nothing it acknowledged and any loss seen is Hyperswitch's.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always", "--save", ""]
+
+  # Hyperswitch's config service, seeded at image build. Routers and the scheduler
+  # can't start without it (its backup file doesn't cover experiments).
+  superposition:
+    container_name: superposition
+    hostname: superposition
+    image: hyperswitch-superposition:latest
+    platform: linux/amd64
+
+  router1:
+    <<: *hyperswitch
+    container_name: router1
+    hostname: router1
+    command: ["supervise", "router", "-f", "/local/config/hyperswitch.toml"]
+
+  router2:
+    <<: *hyperswitch
+    container_name: router2
+    hostname: router2
+    command: ["supervise", "router", "-f", "/local/config/hyperswitch.toml"]
+
+  drainer1:
+    <<: *hyperswitch
+    container_name: drainer1
+    hostname: drainer1
+    command: ["supervise", "drainer", "-f", "/local/config/drainer.toml"]
+
+  drainer2:
+    <<: *hyperswitch
+    container_name: drainer2
+    hostname: drainer2
+    command: ["supervise", "drainer", "-f", "/local/config/drainer.toml"]
+
+  scheduler-producer:
+    <<: *hyperswitch
+    container_name: scheduler-producer
+    hostname: scheduler-producer
+    command: ["supervise", "scheduler", "-f", "/local/config/hyperswitch.toml"]
+    environment:
+      SCHEDULER_FLOW: producer
+
+  scheduler-consumer:
+    <<: *hyperswitch
+    container_name: scheduler-consumer
+    hostname: scheduler-consumer
+    command: ["supervise", "scheduler", "-f", "/local/config/hyperswitch.toml"]
+    environment:
+      SCHEDULER_FLOW: consumer
+
+  processor:
+    container_name: processor
+    hostname: processor
+    image: hyperswitch-driver:latest
+    platform: linux/amd64
+    command: ["/usr/local/bin/processor"]
+
+  driver:
+    container_name: driver
+    hostname: driver
+    image: hyperswitch-driver:latest
+    platform: linux/amd64
+    depends_on: [router1, router2, processor]
+    environment:
+      ROUTER_URLS: http://router1:8080,http://router2:8080
+      PROCESSOR_URL: http://processor:8090

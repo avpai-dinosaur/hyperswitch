@@ -1,0 +1,398 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 27952bcd..732c2163 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -10,7 +10,7 @@ tracing = { version = "0.1.41" }
+ 
+ # Most of the lint configuration is based on https://github.com/EmbarkStudios/rust-ecosystem/blob/main/lints.toml
+ [workspace.lints.rust]
+-unsafe_code = "forbid"
++unsafe_code = "warn" # Antithesis: SDK catalog uses link_section
+ rust_2018_idioms = { level = "warn", priority = -1 } # Remove priority once https://github.com/rust-lang/rust-clippy/pull/12827 is available in stable clippy
+ unused_qualifications = "warn"
+ # missing_debug_implementations = "warn"
+diff --git a/crates/drainer/Cargo.toml b/crates/drainer/Cargo.toml
+index 74162ed3..e237f3de 100644
+--- a/crates/drainer/Cargo.toml
++++ b/crates/drainer/Cargo.toml
+@@ -19,6 +19,8 @@ fred     = ["redis_interface/fred",     "redis_interface/metrics", "storage_impl
+ redis-rs = ["redis_interface/redis-rs", "redis_interface/metrics", "storage_impl/redis-rs"]
+ 
+ [dependencies]
++antithesis_sdk = "0.4.0"
++antithesis-instrumentation = "0.1.1"
+ tracing = { workspace = true }
+ actix-web = "4.11.0"
+ async-bb8-diesel = "0.3.0"
+diff --git a/crates/drainer/build.rs b/crates/drainer/build.rs
+index a35e30be..486e1401 100644
+--- a/crates/drainer/build.rs
++++ b/crates/drainer/build.rs
+@@ -1,4 +1,7 @@
+ fn main() {
++    // Antithesis build: without this, any change in the package reruns the build script,
++    // which rebuilds the (large) library when only a binary changed.
++    println!("cargo:rerun-if-changed=build.rs");
+     #[cfg(feature = "vergen")]
+     router_env::vergen::generate_cargo_instructions();
+ }
+diff --git a/crates/drainer/src/handler.rs b/crates/drainer/src/handler.rs
+index b00c35dc..27d93c74 100644
+--- a/crates/drainer/src/handler.rs
++++ b/crates/drainer/src/handler.rs
+@@ -249,6 +249,10 @@ async fn drainer(
+         let data = match StreamData::from_hashmap(entry) {
+             Ok(data) => data,
+             Err(error) => {
++                antithesis_sdk::assert_unreachable!(
++                    "drainer parses every stream entry",
++                    &serde_json::json!({ "stream": stream_name, "entry_id": entry_id, "error": format!("{error:?}") })
++                );
+                 logger::error!(operation = "deserialization", ?error);
+                 metrics::STREAM_PARSE_FAIL.add(
+                     1,
+@@ -272,10 +276,19 @@ async fn drainer(
+                 // In case of Uniqueviolation we can't really do anything to fix it so just clear
+                 // it from the stream
+                 diesel_models::errors::DatabaseError::UniqueViolation => {
++                    antithesis_sdk::assert_reachable!(
++                        "drainer skips a stream entry that violates a unique constraint"
++                    );
+                     last_processed_id = entry_id;
+                 }
+                 // break from the loop in case of an error in query
+-                _ => break,
++                _ => {
++                    antithesis_sdk::assert_reachable!(
++                        "drainer stops a batch on a database error",
++                        &serde_json::json!({ "stream": stream_name, "error": format!("{err:?}") })
++                    );
++                    break;
++                }
+             },
+         }
+ 
+diff --git a/crates/drainer/src/main.rs b/crates/drainer/src/main.rs
+index abbfd5c3..2dfe32e8 100644
+--- a/crates/drainer/src/main.rs
++++ b/crates/drainer/src/main.rs
+@@ -5,6 +5,8 @@ use router_env::tracing::Instrument;
+ 
+ #[tokio::main]
+ async fn main() -> DrainerResult<()> {
++    antithesis_setup();
++
+     // Pin the rustls crypto backend;
+     #[allow(clippy::expect_used)]
+     rustls::crypto::aws_lc_rs::default_provider()
+@@ -28,6 +30,7 @@ async fn main() -> DrainerResult<()> {
+         let store = std::sync::Arc::new(services::Store::new(&state.conf, false, tenant).await);
+         stores.insert(tenant_name.clone(), store);
+     }
++    antithesis_mark_started();
+ 
+     #[allow(clippy::print_stdout)] // The logger has not yet been initialized
+     #[cfg(feature = "vergen")]
+@@ -70,3 +73,44 @@ async fn main() -> DrainerResult<()> {
+ 
+     Ok(())
+ }
++
++// --- Antithesis -------------------------------------------------------------
++// Links the coverage-instrumentation runtime, emits the assertion catalog, and
++// reports any panic as a failed "never panics" property.
++use antithesis_instrumentation as _;
++
++fn antithesis_panic_details(info: &std::panic::PanicHookInfo<'_>) -> serde_json::Value {
++    let payload = info.payload();
++    let message = payload
++        .downcast_ref::<&str>()
++        .map(|s| (*s).to_owned())
++        .or_else(|| payload.downcast_ref::<String>().cloned());
++    serde_json::json!({
++        "location": info
++            .location()
++            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())),
++        "message": message,
++        "thread": std::thread::current().name().map(str::to_owned),
++    })
++}
++
++/// Set once startup (config, store and connections) is done. A panic before that is the
++/// process failing fast on a missing dependency, which its supervisor retries.
++static ANTITHESIS_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++fn antithesis_mark_started() {
++    ANTITHESIS_STARTED.store(true, std::sync::atomic::Ordering::SeqCst);
++}
++
++fn antithesis_setup() {
++    antithesis_sdk::antithesis_init();
++    let previous = std::panic::take_hook();
++    std::panic::set_hook(Box::new(move |info| {
++        if ANTITHESIS_STARTED.load(std::sync::atomic::Ordering::SeqCst) {
++            let details = antithesis_panic_details(info);
++            antithesis_sdk::assert_unreachable!("drainer never panics after startup", &details);
++        }
++        previous(info);
++    }));
++}
++// ----------------------------------------------------------------------------
+diff --git a/crates/drainer/src/query.rs b/crates/drainer/src/query.rs
+index 76f8a5c3..8b1ebc68 100644
+--- a/crates/drainer/src/query.rs
++++ b/crates/drainer/src/query.rs
+@@ -22,6 +22,7 @@ impl ExecuteQuery for kv::SerializableQuery {
+         pushed_at: i64,
+     ) -> CustomResult<(), DatabaseError> {
+         let mut conn = pg_connection(&store.master_pool).await;
++        let is_update = matches!(self.operation(), kv::DatabaseOperation::Update);
+         let operation = self.operation().to_string();
+         let entity_type = self.entity_type();
+ 
+@@ -38,6 +39,13 @@ impl ExecuteQuery for kv::SerializableQuery {
+ 
+         match result {
+             Ok(rows_affected) => {
++                // Antithesis: an update the router queued for a row that isn't in postgres
++                // is silently dropped.
++                antithesis_sdk::assert_always!(
++                    !is_update || rows_affected > 0,
++                    "drainer update query matches a row in postgres",
++                    &serde_json::json!({ "entity_type": entity_type, "rows_affected": rows_affected })
++                );
+                 logger::info!(operation, entity_type, ?rows_affected);
+                 metrics::SUCCESSFUL_QUERY_EXECUTION.add(1, metric_attributes);
+                 Ok(())
+diff --git a/crates/router/Cargo.toml b/crates/router/Cargo.toml
+index d62e5d89..175eef06 100644
+--- a/crates/router/Cargo.toml
++++ b/crates/router/Cargo.toml
+@@ -192,6 +192,8 @@ redis-rs = [
+ ]
+ 
+ [dependencies]
++antithesis_sdk = "0.4.0"
++antithesis-instrumentation = "0.1.1"
+ tracing = { workspace = true }
+ actix-cors = "0.6.5"
+ actix-http = "3.11.0"
+diff --git a/crates/router/build.rs b/crates/router/build.rs
+index 0d7fac83..30df9960 100644
+--- a/crates/router/build.rs
++++ b/crates/router/build.rs
+@@ -1,4 +1,7 @@
+ fn main() {
++    // Antithesis build: without this, any change in the package reruns the build script,
++    // which rebuilds the (large) library when only a binary changed.
++    println!("cargo:rerun-if-changed=build.rs");
+     // Set thread stack size to 11 MiB for debug builds
+     // Reference: https://doc.rust-lang.org/std/thread/#stack-size
+     #[cfg(debug_assertions)]
+diff --git a/crates/router/src/bin/router.rs b/crates/router/src/bin/router.rs
+index 5c5b0c56..d5437996 100644
+--- a/crates/router/src/bin/router.rs
++++ b/crates/router/src/bin/router.rs
+@@ -7,6 +7,8 @@ use router::{
+ 
+ #[tokio::main]
+ async fn main() -> ApplicationResult<()> {
++    antithesis_setup();
++
+     // Pin the process-level rustls crypto backend.
+     #[allow(clippy::expect_used)]
+     rustls::crypto::aws_lc_rs::default_provider()
+@@ -86,9 +88,51 @@ async fn main() -> ApplicationResult<()> {
+     let server = Box::pin(router::start_server(conf, router_env::service_name!()))
+         .await
+         .expect("Failed to create the server");
++    antithesis_mark_started();
+     let _ = server.await;
+ 
+     Err(error_stack::Report::from(ApplicationError::from(
+         std::io::Error::other("Server shut down"),
+     )))
+ }
++
++// --- Antithesis -------------------------------------------------------------
++// Links the coverage-instrumentation runtime, emits the assertion catalog, and
++// reports any panic as a failed "never panics" property.
++use antithesis_instrumentation as _;
++
++fn antithesis_panic_details(info: &std::panic::PanicHookInfo<'_>) -> serde_json::Value {
++    let payload = info.payload();
++    let message = payload
++        .downcast_ref::<&str>()
++        .map(|s| (*s).to_owned())
++        .or_else(|| payload.downcast_ref::<String>().cloned());
++    serde_json::json!({
++        "location": info
++            .location()
++            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())),
++        "message": message,
++        "thread": std::thread::current().name().map(str::to_owned),
++    })
++}
++
++/// Set once startup (config, store and connections) is done. A panic before that is the
++/// process failing fast on a missing dependency, which its supervisor retries.
++static ANTITHESIS_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++fn antithesis_mark_started() {
++    ANTITHESIS_STARTED.store(true, std::sync::atomic::Ordering::SeqCst);
++}
++
++fn antithesis_setup() {
++    antithesis_sdk::antithesis_init();
++    let previous = std::panic::take_hook();
++    std::panic::set_hook(Box::new(move |info| {
++        if ANTITHESIS_STARTED.load(std::sync::atomic::Ordering::SeqCst) {
++            let details = antithesis_panic_details(info);
++            antithesis_sdk::assert_unreachable!("router never panics after startup", &details);
++        }
++        previous(info);
++    }));
++}
++// ----------------------------------------------------------------------------
+diff --git a/crates/router/src/bin/scheduler.rs b/crates/router/src/bin/scheduler.rs
+index 340b80bd..afdaffb6 100644
+--- a/crates/router/src/bin/scheduler.rs
++++ b/crates/router/src/bin/scheduler.rs
+@@ -26,6 +26,8 @@ use tokio::sync::{mpsc, oneshot};
+ const SCHEDULER_FLOW: &str = "SCHEDULER_FLOW";
+ #[tokio::main]
+ async fn main() -> CustomResult<(), ProcessTrackerError> {
++    antithesis_setup();
++
+     // Pin the rustls crypto backend;
+     #[allow(clippy::expect_used)]
+     rustls::crypto::aws_lc_rs::default_provider()
+@@ -67,6 +69,7 @@ async fn main() -> CustomResult<(), ProcessTrackerError> {
+         router_env::service_name!(),
+     ))
+     .await;
++    antithesis_mark_started();
+     // channel to shutdown scheduler gracefully
+     let (tx, rx) = mpsc::channel(1);
+     let _task_handle = tokio::spawn(
+@@ -523,3 +526,44 @@ async fn start_scheduler(
+     )
+     .await
+ }
++
++// --- Antithesis -------------------------------------------------------------
++// Links the coverage-instrumentation runtime, emits the assertion catalog, and
++// reports any panic as a failed "never panics" property.
++use antithesis_instrumentation as _;
++
++fn antithesis_panic_details(info: &std::panic::PanicHookInfo<'_>) -> serde_json::Value {
++    let payload = info.payload();
++    let message = payload
++        .downcast_ref::<&str>()
++        .map(|s| (*s).to_owned())
++        .or_else(|| payload.downcast_ref::<String>().cloned());
++    serde_json::json!({
++        "location": info
++            .location()
++            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())),
++        "message": message,
++        "thread": std::thread::current().name().map(str::to_owned),
++    })
++}
++
++/// Set once startup (config, store and connections) is done. A panic before that is the
++/// process failing fast on a missing dependency, which its supervisor retries.
++static ANTITHESIS_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++fn antithesis_mark_started() {
++    ANTITHESIS_STARTED.store(true, std::sync::atomic::Ordering::SeqCst);
++}
++
++fn antithesis_setup() {
++    antithesis_sdk::antithesis_init();
++    let previous = std::panic::take_hook();
++    std::panic::set_hook(Box::new(move |info| {
++        if ANTITHESIS_STARTED.load(std::sync::atomic::Ordering::SeqCst) {
++            let details = antithesis_panic_details(info);
++            antithesis_sdk::assert_unreachable!("scheduler never panics after startup", &details);
++        }
++        previous(info);
++    }));
++}
++// ----------------------------------------------------------------------------
+diff --git a/crates/storage_impl/Cargo.toml b/crates/storage_impl/Cargo.toml
+index 39b7b274..811365ee 100644
+--- a/crates/storage_impl/Cargo.toml
++++ b/crates/storage_impl/Cargo.toml
+@@ -24,6 +24,7 @@ fred     = ["redis_interface/fred"]
+ redis-rs = ["redis_interface/redis-rs"]
+ 
+ [dependencies]
++antithesis_sdk = "0.4.0"
+ tracing = { workspace = true }
+ # First Party dependencies
+ api_models = { version = "0.1.0", path = "../api_models" }
+diff --git a/crates/storage_impl/src/redis/kv_store.rs b/crates/storage_impl/src/redis/kv_store.rs
+index 7766a4ad..151e9e9c 100644
+--- a/crates/storage_impl/src/redis/kv_store.rs
++++ b/crates/storage_impl/src/redis/kv_store.rs
+@@ -186,6 +186,7 @@ where
+     let redis_conn = store.router_store.get_redis_conn()?;
+ 
+     let key = format!("{partition_key}");
++    let key_for_assert = key.clone();
+ 
+     let type_name = std::any::type_name::<T>();
+     let operation = op.to_string();
+@@ -203,7 +204,15 @@ where
+ 
+                 store
+                     .push_to_drainer_stream::<S>(query, partition_key)
+-                    .await?;
++                    .await
++                    .inspect_err(|error| {
++                        // Antithesis: the update is now visible in redis but will never reach
++                        // postgres.
++                        antithesis_sdk::assert_reachable!(
++                            "kv update written to redis but drainer stream append failed",
++                            &serde_json::json!({ "key": key_for_assert, "error": format!("{error:?}") })
++                        );
++                    })?;
+ 
+                 Ok(KvResult::Hset(()))
+             }
+@@ -241,9 +250,21 @@ where
+                 if matches!(result, redis_interface::HsetnxReply::KeySet) {
+                     store
+                         .push_to_drainer_stream::<S>(query, partition_key)
+-                        .await?;
++                        .await
++                        .inspect_err(|error| {
++                            // Antithesis: the row is now visible in redis but will never reach
++                            // postgres.
++                            antithesis_sdk::assert_reachable!(
++                                "kv insert written to redis but drainer stream append failed",
++                                &serde_json::json!({ "key": key_for_assert, "error": format!("{error:?}") })
++                            );
++                        })?;
+                     Ok(KvResult::HSetNx(result))
+                 } else {
++                    antithesis_sdk::assert_reachable!(
++                        "kv insert found an existing redis hash field",
++                        &serde_json::json!({ "key": key_for_assert })
++                    );
+                     Err(report!(RedisError::SetNxFailed))
+                 }
+             }
+diff --git a/crates/storage_impl/src/utils.rs b/crates/storage_impl/src/utils.rs
+index 8bf07093..321b0a41 100644
+--- a/crates/storage_impl/src/utils.rs
++++ b/crates/storage_impl/src/utils.rs
+@@ -243,6 +243,7 @@ where
+         Err(redis_error) => match redis_error.current_context() {
+             redis_interface::errors::RedisError::NotFound => {
+                 metrics::KV_MISS.add(1, &[]);
++                antithesis_sdk::assert_reachable!("kv read missed redis and fell back to postgres");
+                 database_call_closure().await
+             }
+             // Keeping the key empty here since the error would never go here.

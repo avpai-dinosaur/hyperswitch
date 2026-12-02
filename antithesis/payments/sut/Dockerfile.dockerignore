@@ -1,0 +1,13 @@
+# Build context is the repository root; send only what the SUT build needs.
+.git
+target
+**/target
+cypress-tests
+cypress-tests-v2
+docs
+api-reference
+loadtest
+monitoring
+smithy
+antithesis
+!antithesis/payments/sut

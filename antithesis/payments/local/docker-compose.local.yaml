@@ -1,0 +1,33 @@
+# Local loop override: assertion output to files, the eventually off (or on a
+# timer via EVENTUALLY_AFTER_SECS), and no internet access, as in Antithesis.
+x-sdk: &sdk
+  ANTITHESIS_SDK_LOCAL_OUTPUT: /tmp/sdk.jsonl
+services:
+  router1:
+    environment: *sdk
+  router2:
+    environment: *sdk
+  drainer1:
+    environment: *sdk
+  drainer2:
+    environment: *sdk
+  scheduler-producer:
+    environment:
+      <<: *sdk
+      SCHEDULER_FLOW: producer
+  scheduler-consumer:
+    environment:
+      <<: *sdk
+      SCHEDULER_FLOW: consumer
+  processor:
+    environment: *sdk
+  driver:
+    environment:
+      ANTITHESIS_SDK_LOCAL_OUTPUT: /tmp/sdk.jsonl
+      ROUTER_URLS: http://router1:8080,http://router2:8080
+      PROCESSOR_URL: http://processor:8090
+      EVENTUALLY_DISABLED: ${EVENTUALLY_DISABLED:-1}
+      EVENTUALLY_AFTER_SECS: ${EVENTUALLY_AFTER_SECS:-}
+networks:
+  default:
+    internal: true

@@ -1,0 +1,4 @@
+*
+!migrations
+!.github/data/payment_callback_config.sql
+!antithesis/payments/postgres/migrate.sh

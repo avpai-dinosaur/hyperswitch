@@ -1,0 +1,4 @@
+*
+!scripts/seed_superposition.sh
+!antithesis/payments/sut/superposition_seed.toml
+!antithesis/payments/superposition
