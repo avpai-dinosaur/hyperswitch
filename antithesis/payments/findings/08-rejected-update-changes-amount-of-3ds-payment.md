@@ -58,5 +58,10 @@ Observed (identical for a KV-mode and a Postgres-only merchant):
 * Found by the Antithesis workload's local runs (`antithesis/payments`, no faults needed): the
   mock processor's ledger showed a charge of 10090 for a payment Hyperswitch reported as
   `succeeded` for 10094 after a rejected update; confirmed by the reproduction above.
+* Money impact seen under local fault injection (`scripts/local-chaos.sh`, seed 5), Postgres-only
+  merchant: `pay_ant_011640` was authorized and captured for 25339, a rejected update moved its
+  amount to 25341, and refunds of 25339 and 1 were then accepted: 25340 refunded against a
+  25339 capture (an over-refund at the processor), while a 23 refund was rejected only because
+  it exceeded the bogus 25341.
 * Version: d09c160698ca4e3f01b9aa11cf39230aa4aa1105
 * Known status: no matching public report found.

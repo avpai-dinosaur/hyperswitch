@@ -31,3 +31,14 @@ build/validate/launch every 20 minutes; meanwhile I test locally with a fault in
 | 07 | Revoked API key keeps authenticating for up to ~1 h (stale cache write-back; open PR #14981) | fault injection, reproducer | confirmed, known fix pending |
 | 08 | Rejected amount update on a 3DS-pending payment still changes its amount; payment succeeds for an amount never charged | workload (processor ledger), reproducer | confirmed |
 | 09 | After a short Redis restart, routers never resubscribe to cache invalidations; revoked keys/config changes stay stale on every router | fault injection, reproducer | confirmed |
+
+## Open anomalies (not yet root-caused)
+
+* `payment retrieve succeeds once faults stop` (local chaos, seed 5): after faults stopped,
+  `GET /payments/pay_ant_013745?force_sync=true` on a KV merchant returned
+  `400 IR_39 No eligible connector was found for the current payment method configuration`.
+  The payment was created without a payment method, then a confirm on router2 timed out (router2
+  faulted) and later cancels/updates timed out too (API lock likely held by the interrupted
+  confirm). Killing a router at varying points of a confirm locally left payments in
+  `requires_payment_method`, `processing` or `requires_customer_action`, all of which sync fine,
+  so the state that yields IR_39 is not reproduced yet.
