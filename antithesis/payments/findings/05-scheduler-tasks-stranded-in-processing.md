@@ -1,0 +1,73 @@
+# Scheduler: process-tracker tasks are stranded in `processing` forever when a consumer dies mid-batch (or a stream append fails)
+
+`the scheduler resolves pending refunds once faults stop`
+
+Once the producer hands a task to the consumer, nothing ever retries it if the consumer
+doesn't finish it, so a payment sync or refund sync can be lost for good:
+
+* **Producer** (`crates/scheduler/src/utils.rs`, `update_status_and_append`): sets each task
+  in the batch to `Processing`, then `XADD`s the batch to `SCHEDULER_STREAM`. The producer only
+  ever fetches tasks in `New` or `Pending` (`fetch_producer_tasks`).
+* **Consumer** (`get_batches` / `fetch_consumer_tasks`): `XREADGROUP`s a batch, then immediately
+  `XACK`s **and `XDEL`s** it, then sets the tasks to `ProcessStarted` and runs them. Each
+  consumer process has a fresh random name (`consumer_<uuid>`), and nothing claims or replays
+  entries.
+* **Recovery:** the `Cleaner` flow, which would call `reinitialize_limbo_processes`, is a stub
+  (`crates/scheduler/src/scheduler.rs`: `"This flow has not been implemented yet!"`).
+
+So a consumer that is killed, OOMs, or loses its Redis/Postgres connection between reading a
+batch and finishing it leaves every task of the batch in `Processing` or `ProcessStarted`
+forever. A rolling deploy of the consumer can do the same.
+
+A second path: when the producer's `XADD` fails (e.g. Redis unreachable), its compensation in
+`update_status_and_append` sets the tasks' status to `Processing` **again**, rather than back
+to `New`/`Pending`, so those tasks are stranded without ever reaching the stream.
+
+The effect for users: a refund the connector settles stays `pending` in Hyperswitch, and a
+`processing` payment is never synced, until someone calls the API with `force_sync=true`.
+
+Under fault injection (consumer kills/stops/partitions and Redis partitions over 15 minutes),
+224 tasks ended up stuck (`SYNC_REFUND|processing|144`, `PAYMENTS_SYNC|processing|86`), and 24
+of 239 pending refunds were still `pending` four minutes after all faults stopped, although the
+processor had settled every one of them.
+
+## Reproduction
+
+Deterministic version of "consumer reads a batch and dies before finishing it": with the
+consumer stopped, create a refund the connector answers with `processing` (the dummy-connector
+mock settles it 4 s later), let the producer queue its sync task, perform the consumer's
+read/ack/delete with `redis-cli`, then start a real consumer.
+
+```bash
+# Postgres, Redis, router, producer and processor running; consumer NOT running.
+# Create a pending refund (any connector that answers refunds with "processing").
+RID=$(curl -s -X POST $R/refunds -H "api-key: $KEY" -H 'Content-Type: application/json' \
+      -d "{\"payment_id\":\"$PID\",\"amount\":500}" | jq -r .refund_id)
+sleep 45   # the producer moves the SYNC_REFUND task to `processing` and XADDs it
+
+redis-cli XGROUP CREATE SCHEDULER_STREAM SCHEDULER_GROUP 0
+ID=$(redis-cli XREADGROUP GROUP SCHEDULER_GROUP consumer_crashed COUNT 1 STREAMS SCHEDULER_STREAM '>' | sed -n 2p)
+redis-cli XACK SCHEDULER_STREAM SCHEDULER_GROUP "$ID"; redis-cli XDEL SCHEDULER_STREAM "$ID"
+# (exactly what a consumer does before it starts the work; then it "crashes")
+
+SCHEDULER_FLOW=consumer ./scheduler -f config/docker_compose.toml &   # a fresh consumer
+sleep 150
+psql -c "select id, status, retry_count, updated_at from process_tracker where name='SYNC_REFUND';"
+curl -s $R/refunds/$RID -H "api-key: $KEY" | jq -c '{refund_id, status}'
+```
+
+Observed (task untouched since the producer queued it, refund still pending, connector settled):
+
+```
+REFUND_WORKFLOW_ROUTER_SYNC_REFUND_refid_EWgXQk9uH7mtaGGYO7mG|processing|0|2026-12-02 04:11:33.795785
+{"refund_id":"ref_jnrVcRcpEB0QxRyfbRir","status":"pending"}
+```
+
+## Details
+
+* Found by the Antithesis workload's local fault-injection run (`antithesis/payments/scripts/local-chaos.sh`,
+  seed 1), confirmed by the reproduction above. Antithesis launches were blocked at the time.
+* Version: d09c160698ca4e3f01b9aa11cf39230aa4aa1105
+* Known status: no matching public report found. The background survey had flagged the
+  ack-before-run design from code reading; related past fixes (#14330, #14359) addressed task
+  creation, not recovery.

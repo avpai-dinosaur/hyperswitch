@@ -84,7 +84,12 @@ Without the `/kv` call (Postgres-only merchant) the third refund is rejected:
 ## Details
 
 * Found while building the Antithesis workload (`antithesis/payments`), confirmed by the
-  local reproduction above; no Antithesis run yet.
+  local reproduction above.
+* Also hit by the workload itself under local fault injection (`scripts/local-chaos.sh`, seed 1,
+  `kv_config.ttl` 180 s): `pay_ant_004871` (15276) got refunds of 16, 15256 and 6 (15278), and
+  the mock processor's ledger recorded `pay_ant_000013` (10015) refunded 10016 over five
+  refunds; both properties `succeeded refunds never exceed the payment amount` and
+  `refunds at the processor never exceed the charged amount` failed.
 * Version: d09c160698ca4e3f01b9aa11cf39230aa4aa1105
 * Known status: no matching public report. GitHub issues are disabled for the repo; open
   PR #13379 ("improve refund creation consistency", private tracker) and merged #14923
