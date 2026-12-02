@@ -59,5 +59,16 @@ thread 'tokio-rt-worker' (8) panicked at crates/drainer/src/connection.rs:61:6:
 * Found by the Antithesis workload's local fault-injection run (`scripts/local-chaos.sh`, seed 1:
   23 drainer panics during Postgres stops/pauses/partitions; the `drainer never panics after
   startup` panic-hook assertion fired); confirmed by the reproduction above.
+* Antithesis run [`64587db1abdfb07af8386f42af7c69fa-68-0`](https://orbitinghail.antithesis.com/run?run_id=64587db1abdfb07af8386f42af7c69fa-68-0)
+  (network faults only): 775 drainer panics at `connection.rs:61`. Observed consequence, input hash
+  `2955271277738683309`, vtime `205.4375`: `pay_ant_000210` (KV merchant) was created and
+  acknowledged at vtime ~22.8; its drainer shard was backlogged (stalled shards plus partitions; a
+  drainer logged entries ~97 s old still unprocessed at vtime 117.75); 182.6 s after the last write
+  its Redis hash expired (`kv_config.ttl` 180 s in this workload, 900 s upstream), the read fell
+  back to Postgres (`kv read missed redis and fell back to postgres`), and `GET /payments/{id}`
+  returned `404 HE_02` for an acknowledged payment. The KV TTL runs from the last write whether or
+  not the drainer has copied the data, so any drainer backlog longer than the TTL makes
+  acknowledged objects disappear from reads (and lets a duplicate create with the same id
+  succeed) until the drainer catches up.
 * Version: d09c160698ca4e3f01b9aa11cf39230aa4aa1105
 * Known status: no matching public report found.

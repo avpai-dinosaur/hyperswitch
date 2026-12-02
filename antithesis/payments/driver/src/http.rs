@@ -112,6 +112,9 @@ impl Http {
                 match status {
                     200..=299 => Resp::Ok(status, serde_json::from_str(&text).unwrap_or(Value::Null)),
                     300..=399 => Resp::Redirect(status),
+                    // actix's slow-request timer answers 408 with an empty body when a
+                    // request head doesn't arrive in time: nothing was processed.
+                    408 if text.trim().is_empty() => Resp::Transport("408 request timeout (not processed)".into()),
                     400..=499 => {
                         Resp::Client(status, serde_json::from_str(&text).unwrap_or(Value::Null))
                     }

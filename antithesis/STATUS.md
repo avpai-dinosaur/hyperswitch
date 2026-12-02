@@ -30,6 +30,7 @@ build/validate/launch every 20 minutes; meanwhile I test locally with a fault in
 | 06 | Drainer panics on Postgres connection timeout and leaves its shard locked | fault injection (panic hook), reproducer | confirmed |
 | 07 | Revoked API key keeps authenticating for up to ~1 h (stale cache write-back; open PR #14981) | fault injection, reproducer | confirmed, known fix pending |
 | 08 | Rejected amount update on a 3DS-pending payment still changes its amount; payment succeeds for an amount never charged | workload (processor ledger), reproducer | confirmed |
+| 11 | KV: payment-attempt updates write a stale whole copy to Redis; the async card save reverts the authorization (refunds fail, 3DS never syncs) | Antithesis run 64587db1 symptom + deterministic reproducer | confirmed |
 | 10 | A transient Redis/Postgres error during API-key auth returns 401 "invalid API key" | Antithesis run 64587db1 + reproducer | confirmed |
 | 09 | After a short Redis restart, routers never resubscribe to cache invalidations; revoked keys/config changes stay stale on every router | fault injection, reproducer | confirmed |
 
@@ -43,3 +44,10 @@ build/validate/launch every 20 minutes; meanwhile I test locally with a fault in
   confirm). Killing a router at varying points of a confirm locally left payments in
   `requires_payment_method`, `processing` or `requires_customer_action`, all of which sync fine,
   so the state that yields IR_39 is not reproduced yet.
+* `router never panics after startup` (Antithesis run `8b5786f45a5167bfb560f65363eda25b-68-0`,
+  input hash `-5501261199429569196`, vtime `427.8886`): router2 panicked on a `tokio-rt-worker` with
+  `A Tokio 1.x context was found, but it is being shutdown.` (`tokio-1.50.0/src/runtime/time/entry.rs:602`)
+  1.4 s after a fault stopped Redis and 11 ms before router2 logged "The redis server failed" and
+  began stopping its server; so it isn't router2's main runtime shutting down, probably a timer on
+  a runtime some component creates and drops. No backtrace (RUST_BACKTRACE is off in runs); a
+  debugging session at that moment could get one.

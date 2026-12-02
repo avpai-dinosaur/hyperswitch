@@ -232,6 +232,8 @@ impl Workload {
                 connector_txn_id: None,
                 refunds: vec![],
                 cancel_attempted: false,
+                three_ds_attempted: false,
+                acked_end: None,
                 three_ds_completed: None,
             });
             if !p.creates.is_empty() {
@@ -278,6 +280,9 @@ impl Workload {
             if let Some(p) = s.payments.get_mut(&key) {
                 if let Some(c) = p.creates.iter_mut().find(|c| c.amount == amount) {
                     c.outcome = outcome;
+                }
+                if outcome == Outcome::Acked && p.acked_end.is_none() {
+                    p.acked_end = Some(end);
                 }
                 p.last_write = end;
                 acked_creates = p.creates.iter().filter(|c| c.outcome == Outcome::Acked).count();
@@ -408,8 +413,9 @@ impl Workload {
             r if Self::not_found(r) => {
                 let s = self.state.lock();
                 let p = &s.payments[&key];
+                // Only a create acknowledged before this read started must be visible to it.
                 assert_always!(
-                    !p.acked(),
+                    !p.acked_end.is_some_and(|t| t < start),
                     "an acknowledged payment is never lost",
                     &json!({"merchant": key.0, "payment_id": key.1, "router": router,
                             "creates": p.creates, "age_secs": model::secs(p.created_at),
@@ -426,7 +432,7 @@ impl Workload {
         let Some(key) = self.draw_payment(tc, |p| {
             p.status() == Some("requires_customer_action")
                 && !p.cancel_attempted
-                && p.three_ds_completed.is_none()
+                && !p.three_ds_attempted
                 && p.connector_txn_id.is_some()
         }) else {
             return;
@@ -435,10 +441,10 @@ impl Workload {
         let txn = {
             let mut s = self.state.lock();
             let Some(p) = s.payments.get_mut(&key) else { return };
-            if p.cancel_attempted || p.three_ds_completed.is_some() {
+            if p.cancel_attempted || p.three_ds_attempted {
                 return;
             }
-            p.three_ds_completed = Some(success);
+            p.three_ds_attempted = true;
             p.connector_txn_id.clone().unwrap_or_default()
         };
         let resp = self.http.post(
@@ -447,10 +453,20 @@ impl Workload {
             &json!({"success": success}),
         );
         let Some(completed) = resp.ok().cloned() else {
-            // The processor is fault-free; this shouldn't happen.
+            // The call may or may not have reached the processor; the eventually only checks
+            // payments whose outcome the processor confirmed.
             log(format!("processor complete {txn} failed: {}", resp.summary()));
             return;
         };
+        // Record what the processor actually holds (an earlier, timed-out call may have applied).
+        let success = match completed["status"].as_str() {
+            Some("succeeded") => true,
+            Some("failed") => false,
+            _ => return,
+        };
+        if let Some(p) = self.state.lock().payments.get_mut(&key) {
+            p.three_ds_completed = Some(success);
+        }
         assert_sometimes!(true, "a customer finishes a 3DS challenge");
         let router = self.draw_router(tc);
         let via_redirect = tc.draw(gs::weighted_booleans(0.6));
@@ -546,7 +562,7 @@ impl Workload {
     fn cancel_payment(&self, tc: &TestCase) {
         let Some(key) = self.draw_payment(tc, |p| {
             p.may_exist()
-                && p.three_ds_completed.is_none()
+                && !p.three_ds_attempted
                 && matches!(p.status(), Some("requires_confirmation" | "requires_payment_method"))
         }) else {
             return;
@@ -554,7 +570,7 @@ impl Workload {
         {
             let mut s = self.state.lock();
             let Some(p) = s.payments.get_mut(&key) else { return };
-            if p.three_ds_completed.is_some() {
+            if p.three_ds_attempted {
                 return;
             }
             p.cancel_attempted = true;
@@ -929,6 +945,9 @@ impl Workload {
         if let Ok(cmd) = std::env::var("ANTITHESIS_STOP_FAULTS") {
             let _ = std::process::Command::new(cmd).arg("7200").status();
         }
+        // A request interrupted by a fault can leave its payment's API lock held for up to
+        // `redis_lock_expiry_seconds` (180 s); requests on that payment wait until it expires.
+        let locks_expired_at = Instant::now() + Duration::from_secs(200);
         let deadline = Instant::now() + Duration::from_secs(300);
         let mut healthy = false;
         while Instant::now() < deadline {
@@ -1007,11 +1026,12 @@ impl Workload {
             if !may_exist {
                 continue;
             }
-            let start = Instant::now();
-            let resp = self.slow_http.get(
-                &self.url(1 % self.routers.len(), &format!("/payments/{}?force_sync=true", key.1)),
-                &self.key(key.0),
-            );
+            let (start, resp) = self.retry_until(locks_expired_at, || {
+                self.slow_http.get(
+                    &self.url(1 % self.routers.len(), &format!("/payments/{}?force_sync=true", key.1)),
+                    &self.key(key.0),
+                )
+            });
             let end = Instant::now();
             let lost = acked && Self::not_found(&resp);
             assert_always!(
@@ -1070,11 +1090,12 @@ impl Workload {
             s.refund_order.iter().rev().take(400).cloned().collect()
         };
         for rkey in &rkeys {
-            let start = Instant::now();
-            let resp = self.slow_http.get(
-                &self.url(0, &format!("/refunds/{}?force_sync=true", rkey.1)),
-                &self.key(rkey.0),
-            );
+            let (start, resp) = self.retry_until(locks_expired_at, || {
+                self.slow_http.get(
+                    &self.url(0, &format!("/refunds/{}?force_sync=true", rkey.1)),
+                    &self.key(rkey.0),
+                )
+            });
             let end = Instant::now();
             if let Resp::Ok(_, v) = &resp {
                 let st = v["status"].as_str().unwrap_or("").to_owned();
@@ -1124,6 +1145,19 @@ impl Workload {
         self.audit_processor();
         log("eventually: ending the timeline");
         std::process::exit(0);
+    }
+
+    /// Retries a request whose outcome is unknown (timeout, 5xx) until `until`; returns when the
+    /// last attempt started, and its response.
+    fn retry_until(&self, until: Instant, f: impl Fn() -> Resp) -> (Instant, Resp) {
+        loop {
+            let start = Instant::now();
+            let resp = f();
+            if !resp.unknown() || Instant::now() >= until {
+                return (start, resp);
+            }
+            std::thread::sleep(Duration::from_secs(2));
+        }
     }
 
     /// Payments whose listed status differs from the last retrieved status.

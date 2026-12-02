@@ -23,6 +23,19 @@ A second path: when the producer's `XADD` fails (e.g. Redis unreachable), its co
 `update_status_and_append` sets the tasks' status to `Processing` **again**, rather than back
 to `New`/`Pending`, so those tasks are stranded without ever reaching the stream.
 
+A third path (from code, seen in Antithesis run `64587db1abdfb07af8386f42af7c69fa-68-0`, not
+reproduced separately): when a `SYNC_REFUND` task's execution fails,
+`RefundWorkflowRouter::error_handler` (`crates/router/src/workflows/refund_router.rs`) only logs
+"Failed while executing workflow" and returns `Ok(())`. The task stays in `ProcessStarted` and is
+neither retried nor finished. In the run this happened both for transient errors (2057 such
+events, mostly Postgres pool `Timed out in bb8`) and for a refund whose connector call had timed
+out (`connector_refund_id: null`; the sync failed with "Missing connector transaction ID"): e.g.
+`ref_ant_000003` stayed `pending` through vtime 400 with no scheduler deaths in the timeline.
+
+Relatedly, a producer that exits because Redis is unreachable can't release `PRODUCER_LOCKING_KEY`
+(`release_pt_lock` fails), so its replacement logs "Lock not acquired" until `producer.lock_ttl`
+(160 s) expires: no tasks are scheduled for that long after every such exit.
+
 The effect for users: a refund the connector settles stays `pending` in Hyperswitch, and a
 `processing` payment is never synced, until someone calls the API with `force_sync=true`.
 

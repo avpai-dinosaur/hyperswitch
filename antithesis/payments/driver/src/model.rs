@@ -84,6 +84,10 @@ pub struct Payment {
     pub connector_txn_id: Option<String>,
     pub refunds: Vec<String>,
     pub cancel_attempted: bool,
+    /// The driver started finishing the 3DS challenge (keeps cancels and a second attempt away).
+    pub three_ds_attempted: bool,
+    /// When a create of this payment was acknowledged (or a read first showed it exists).
+    pub acked_end: Option<Instant>,
     /// The driver finished the 3DS challenge at the processor with this outcome.
     pub three_ds_completed: Option<bool>,
 }
