@@ -64,4 +64,9 @@ got `401 IR_01`, logged as `Failed to fetch merchant key store for the merchant 
 `RedisError: Failed to establish Redis connection` (`storage_impl/src/redis/cache.rs`). A
 revoke request 0.2 s later hit the same Redis error in admin auth and correctly got `500 HE_00`.
 
+Also in run [`8b5786f45a5167bfb560f65363eda25b-68-0`](https://orbitinghail.antithesis.com/run?run_id=8b5786f45a5167bfb560f65363eda25b-68-0):
+3 valid creates got `401 IR_01` (input hashes `5892951530707744027`, `3690604292302121399`,
+`-6576443182263951155`), each right after router1 logged "Redis has been unreachable for 8s …
+shutting down" and kept serving during its graceful shutdown with every Redis call failing.
+
 Known status: no matching public report found.

@@ -32,9 +32,26 @@ events, mostly Postgres pool `Timed out in bb8`) and for a refund whose connecto
 out (`connector_refund_id: null`; the sync failed with "Missing connector transaction ID"): e.g.
 `ref_ant_000003` stayed `pending` through vtime 400 with no scheduler deaths in the timeline.
 
+A fourth path (from code; seen in Antithesis run `8b5786f45a5167bfb560f65363eda25b-68-0`, input
+hash `-8820481402984306280`, medium confidence for that instance): the consumer creates its group
+on every loop with `consumer_group_create(.., RedisEntryId::AfterLastID)` (`XGROUP CREATE … $`,
+`crates/scheduler/src/consumer.rs`) and ignores the error. Entries the producer added to
+`SCHEDULER_STREAM` before the group first exists are never delivered to any consumer, and their
+tasks are already `Processing`. This happens whenever the producer runs before any consumer has
+created the group: a first deployment with consumers not yet up, or after Redis loses the stream
+and group. In the run the consumer was killed about 1 s after starting and then crash-looped on
+startup until vtime 40.3, while the producer handed over batches at 33.72 and 38.72; the 8
+refunds in those batches (the earliest ones) never resolved, and the 11 later ones did.
+
 Relatedly, a producer that exits because Redis is unreachable can't release `PRODUCER_LOCKING_KEY`
 (`release_pt_lock` fails), so its replacement logs "Lock not acquired" until `producer.lock_ttl`
-(160 s) expires: no tasks are scheduled for that long after every such exit.
+(160 s) expires: no tasks are scheduled for that long after every such exit. The lock can also
+outlive `lock_ttl` without any exit: `acquire_pt_lock` (`crates/scheduler/src/db/queue.rs`) sets
+it with `SET NX` and no expiry argument, which applies `redis.default_ttl` (300 s), then calls
+`EXPIRE` to `lock_ttl` separately; if Redis fails between the two (the `EXPIRE` and the cleanup
+`DEL` both fail), the lock keeps 300 s and the still-running producer locks itself out (seen in
+run `8b5786f4…`, input hash `6153090605893690129`: "Failed to set expiry for key value in Redis"
+at vtime 61.07, then "Lock not acquired" 51 times from 66.0 to the end of the timeline at 315.9).
 
 The effect for users: a refund the connector settles stays `pending` in Hyperswitch, and a
 `processing` payment is never synced, until someone calls the API with `force_sync=true`.

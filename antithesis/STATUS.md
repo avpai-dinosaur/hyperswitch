@@ -23,13 +23,15 @@ cause was this type check.) Runs and hours: `payments/findings/RUNS.md`.
 | 02 | KV mode: duplicate `refund_id` returns 500 instead of 400 | workload smoke run, reproducer | confirmed |
 | 03 | Router can't start while Superposition is down despite `backup_file_path` | bring-up, reproducer | confirmed |
 | 04 | Scheduler producer panics with WARN + default log format; no task ever runs | workload (panic hook + eventually), reproducer | confirmed |
-| 05 | Scheduler tasks stranded in `processing` when a consumer dies mid-batch / append fails | fault injection, reproducer | confirmed |
+| 05 | Scheduler tasks stranded in `processing` when a consumer dies mid-batch / append fails / sync errors are swallowed / batches predate the consumer group; producer lock can outlive lock_ttl | fault injection, reproducer, Antithesis runs 1-2 | confirmed (group/lock variants from code + run evidence) |
 | 06 | Drainer panics on Postgres connection timeout: shard stays locked, and the drainer can no longer exit/restart after a Redis outage (run 2: drained nothing for 330+ s, acked KV payments lost/reverted) | fault injection (panic hook), reproducer, Antithesis runs 1-2 | confirmed |
 | 07 | Revoked API key keeps authenticating for up to ~1 h (stale cache write-back; open PR #14981) | fault injection, reproducer | confirmed, known fix pending |
 | 08 | Rejected amount update on a 3DS-pending payment still changes its amount; payment succeeds for an amount never charged | workload (processor ledger), reproducer | confirmed |
 | 11 | KV: payment-attempt updates write a stale whole copy to Redis; the async card save reverts the authorization (refunds fail, 3DS never syncs) | Antithesis run 64587db1 symptom + deterministic reproducer | confirmed |
 | 10 | A transient Redis/Postgres error during API-key auth returns 401 "invalid API key" | Antithesis run 64587db1 + reproducer | confirmed |
 | 09 | After a short Redis restart, routers never resubscribe to cache invalidations; revoked keys/config changes stay stale on every router | fault injection, reproducer | confirmed |
+| 12 | Payment retrieve returns 404 "Payment does not exist" when listing the payment's refunds/disputes/captures/authorizations hits a transient storage error | Antithesis run 763b1601 (acked KV payment 404 during a Redis stop) + deterministic reproducer | confirmed |
+| 13 | KV: when the drainer-stream append fails after the Redis hash write, the write is served as committed and silently reverts when the Redis entry expires | Antithesis run 8b5786f4 (subagent triage) + deterministic reproducer (Redis ACL denies XADD) | confirmed |
 
 ## Open anomalies (not yet root-caused)
 
@@ -54,3 +56,8 @@ cause was this type check.) Runs and hours: `payments/findings/RUNS.md`.
   is a redis-rs shared reconnect future whose backoff `Sleep` was created while it was polled on an
   actix-web worker's runtime. No backtrace (runtime binaries are stripped and RUST_BACKTRACE is
   off); a debugging session at that moment could get one.
+* Benign, not a finding: `scheduler never panics after startup` (run `763b16010e2aadeea21a1444983bee17-68-0`,
+  e.g. input hash `-8110566581559091934`, vtime 352.92): the producer panics *after* logging
+  "Scheduler shut down", while its runtime shuts down: async-bb8-diesel 0.3.0
+  `ConnectionManager::run_blocking` unwraps the `spawn_blocking` join, which is
+  `JoinError::Cancelled` during runtime shutdown (`connection_manager.rs:57`).

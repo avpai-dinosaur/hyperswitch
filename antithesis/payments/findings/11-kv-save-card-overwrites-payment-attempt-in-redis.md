@@ -83,4 +83,16 @@ retrieve with `force_sync`) silently reverts that other update's fields. The sav
 is the deterministic instance; which concurrent writer did it in the Antithesis run isn't
 identified from the logs.
 
+Antithesis run [`8b5786f45a5167bfb560f65363eda25b-68-0`](https://orbitinghail.antithesis.com/run?run_id=8b5786f45a5167bfb560f65363eda25b-68-0)
+(processor excluded from faults; the workload sends `customer_id` but never `setup_future_usage`):
+all 153 failures of the property are KV-merchant 3DS payments stuck in `processing`, each preceded
+by `validate_psync_reference_id failed, hence skipping call to connector` on the sync. One happens
+with no faults at all: input hash `5687856410729611195`, `pay_ant_000009`, created at vtime ~13.05
+with baseline network (no fault events between 12.3 and 13.7); the redirect callback at 13.6509
+already skipped the connector, 0.6 s after the create, and the payment still read `processing` at
+40.73. Locally, the same request shapes did not lose the field: 10 non-3DS and 8 3DS KV payments
+with a `customer_id` and no `setup_future_usage`, and 10 3DS payments whose redirect callback and
+`force_sync` retrieve were sent concurrently, all kept `connector_transaction_id` and synced. The
+writer in the runs is still unidentified.
+
 Known status: no matching public report found.

@@ -58,6 +58,16 @@ back. After `docker restart router1 router2` it is 2 again and revocations take 
   seed 4): after faults stopped, 15 of 692 revoked API keys were still accepted by router1
   (router2, which had been restarted by a longer Redis outage, rejected all of them).
   Confirmed by the reproduction above.
+* Antithesis run [`8b5786f45a5167bfb560f65363eda25b-68-0`](https://orbitinghail.antithesis.com/run?run_id=8b5786f45a5167bfb560f65363eda25b-68-0):
+  49 of 53 failing evaluations of `a revoked API key is rejected by every router` and
+  `once faults stop, every router rejects revoked API keys` are this bug. E.g. input hash
+  `5343929832982846677`: Redis stopped at vtime 37.05 and back at 43.56 (about 6.5 s), the routers
+  logged "Redis unreachable for 4s (threshold: 5s), reconnecting" and stayed up without
+  resubscribing (no `Subscribe` push after 10.7), a key revoked at 50.63 was still accepted by
+  router1 at 62.97. Outages shorter than about 8 s leave routers up (the health check pings every
+  4 s and shuts down at the first check past the 5 s threshold), and those are the ones that
+  lose the subscription; another history had 223 revoked keys accepted by router1 after faults
+  stopped.
 * Version: d09c160698ca4e3f01b9aa11cf39230aa4aa1105 (redis-rs backend, the default
   `redis-rs` feature)
 * Known status: no matching public report found. Related but different: open PR #14912

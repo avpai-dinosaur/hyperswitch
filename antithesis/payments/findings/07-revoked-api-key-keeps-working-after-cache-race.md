@@ -56,6 +56,12 @@ About one key in a few hundred loses the race. One such key, after `DELETE` retu
   seed 3): 38.7 s after a revocation was acknowledged, router2 still accepted the key.
   Confirmed by the reproduction above (no faults needed; the race is between a cache miss and
   the revocation).
+* Antithesis run [`8b5786f45a5167bfb560f65363eda25b-68-0`](https://orbitinghail.antithesis.com/run?run_id=8b5786f45a5167bfb560f65363eda25b-68-0),
+  input hash `-3082832186126055446` (also `-1680708106369819342`): key `prd_o5fxXI3MuovIwRokhfGR`'s
+  first uses were slow cache populates under network faults (lock timeouts at vtime 13.0 and
+  17.0), its revoke was acknowledged at 22.34 with no Redis restart in the timeline, and after
+  faults stopped (48.80) both freshly restarted routers, with live invalidation subscriptions and
+  empty in-memory caches, accepted it at 55.52: the stale entry was in Redis.
 * Version: d09c160698ca4e3f01b9aa11cf39230aa4aa1105
 * Known status: matches open PR #14981 (not merged at this version). Related open PR #14912
   (invalidation listener stops after a broadcast lag) can make the same symptom last for the
