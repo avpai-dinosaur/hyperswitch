@@ -11,8 +11,14 @@ root = pathlib.Path(sys.argv[1])
 src = (root / "config/docker_compose.toml").read_text().splitlines()
 
 OVERRIDES = [
-    ("log.console", "level", '"INFO"'),
-    ("log.console", "log_format", '"default"'),
+    # WARN, minus per-request misses that would exceed Antithesis's log budget
+    # (200 MB/core-hour): superposition config misses and KV-wrapper "not found" errors.
+    ("log.console", "level", '"WARN"'),
+    ("log.console", "filtering_directive",
+     '"warn,external_services::superposition=error,superposition_provider=error,storage_impl::redis::kv_store=off"'),
+    # json: the default (pretty) format panics the scheduler producer at WARN
+    # (findings/04-scheduler-producer-panics-with-warn-console-logging.md).
+    ("log.console", "log_format", '"json"'),
     ("log.telemetry", "metrics_enabled", "false"),
     ("log.telemetry", "traces_enabled", "false"),
     ("master_database", "host", '"postgres"'),

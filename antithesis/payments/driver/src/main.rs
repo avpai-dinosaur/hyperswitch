@@ -593,16 +593,21 @@ impl Workload {
             // The original refund's outcome may be unknown, so only a 200 that echoes the
             // new request (not the original refund) is a second refund.
             let original = self.state.lock().refunds.get(&rkey).map(|r| (r.amount, r.outcome));
-            if let Resp::Ok(_, v) = &resp {
-                let created_new = original.is_some_and(|(a, o)| o == Outcome::Acked && a != amount)
-                    && v["amount"].as_i64() == Some(amount);
-                assert_always!(
-                    !created_new,
-                    "a refund with a duplicate refund id never creates a second refund",
-                    &json!({"merchant": pkey.0, "refund_id": rkey.1, "payment_id": pkey.1,
-                            "original": original.map(|(a, o)| json!({"amount": a, "outcome": o})), "response": v})
-                );
-            } else if matches!(resp, Resp::Client(..)) {
+            let created_new = match &resp {
+                Resp::Ok(_, v) => {
+                    original.is_some_and(|(a, o)| o == Outcome::Acked && a != amount)
+                        && v["amount"].as_i64() == Some(amount)
+                }
+                _ => false,
+            };
+            assert_always!(
+                !created_new,
+                "a refund with a duplicate refund id never creates a second refund",
+                &json!({"merchant": pkey.0, "refund_id": rkey.1, "payment_id": pkey.1,
+                        "original": original.map(|(a, o)| json!({"amount": a, "outcome": o})),
+                        "response": resp.summary()})
+            );
+            if matches!(resp, Resp::Client(..)) {
                 assert_sometimes!(true, "a refund with a duplicate refund id is rejected");
             }
             return;
@@ -858,6 +863,17 @@ impl Workload {
                 &self.key(key.0),
             );
             let end = Instant::now();
+            let lost = acked && Self::not_found(&resp);
+            assert_always!(
+                !lost,
+                "acknowledged payments survive once faults stop",
+                &json!({"merchant": key.0, "payment_id": key.1, "response": resp.summary()})
+            );
+            assert_always!(
+                matches!(resp, Resp::Ok(..)) || Self::not_found(&resp),
+                "payment retrieve succeeds once faults stop",
+                &json!({"merchant": key.0, "payment_id": key.1, "response": resp.summary()})
+            );
             match &resp {
                 Resp::Ok(_, v) => {
                     verified.insert(key.clone());
@@ -872,20 +888,7 @@ impl Workload {
                         );
                     }
                 }
-                r if Self::not_found(r) => {
-                    assert_always!(
-                        !acked,
-                        "acknowledged payments survive once faults stop",
-                        &json!({"merchant": key.0, "payment_id": key.1, "response": resp.summary()})
-                    );
-                }
-                _ => {
-                    assert_always!(
-                        false,
-                        "payment retrieve succeeds once faults stop",
-                        &json!({"merchant": key.0, "payment_id": key.1, "response": resp.summary()})
-                    );
-                }
+                _ => {}
             }
         }
 

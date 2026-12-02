@@ -19,8 +19,9 @@ level = "DEBUG" # What gets into log files.
 
 [log.console]
 enabled = true  # Whether you want to see log in your terminal.
-level = "INFO" # antithesis override
-log_format = "default" # antithesis override
+level = "WARN" # antithesis override
+filtering_directive = "warn,external_services::superposition=error,superposition_provider=error,storage_impl::redis::kv_store=off" # antithesis override
+log_format = "json" # antithesis override
 
 [log.telemetry]
 traces_enabled = false # antithesis override
