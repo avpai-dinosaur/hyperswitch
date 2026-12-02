@@ -32,17 +32,11 @@ cause was this type check.) Runs and hours: `payments/findings/RUNS.md`.
 | 09 | After a short Redis restart, routers never resubscribe to cache invalidations; revoked keys/config changes stay stale on every router | fault injection, reproducer | confirmed |
 | 12 | Payment retrieve returns 404 "Payment does not exist" when listing the payment's refunds/disputes/captures/authorizations hits a transient storage error | Antithesis run 763b1601 (acked KV payment 404 during a Redis stop) + deterministic reproducer | confirmed |
 | 13 | KV: when the drainer-stream append fails after the Redis hash write, the write is served as committed and silently reverts when the Redis entry expires | Antithesis run 8b5786f4 (subagent triage) + deterministic reproducer (Redis ACL denies XADD) | confirmed |
+| 14 | A confirm whose payment_intent write commits but whose payment_attempt write fails leaves the payment stuck in `processing`: force_sync → 400 IR_39, confirm/cancel/update → IR_16 (explains the IR_39 anomaly) | Antithesis run 8f5054dd (soak) + deterministic reproducer (row lock + cancelled attempt UPDATE) | confirmed |
 
 ## Open anomalies (not yet root-caused)
 
-* `payment retrieve succeeds once faults stop` (local chaos, seed 5): after faults stopped,
-  `GET /payments/pay_ant_013745?force_sync=true` on a KV merchant returned
-  `400 IR_39 No eligible connector was found for the current payment method configuration`.
-  The payment was created without a payment method, then a confirm on router2 timed out (router2
-  faulted) and later cancels/updates timed out too (API lock likely held by the interrupted
-  confirm). Killing a router at varying points of a confirm locally left payments in
-  `requires_payment_method`, `processing` or `requires_customer_action`, all of which sync fine,
-  so the state that yields IR_39 is not reproduced yet.
+* (Resolved: the IR_39 on `force_sync` seen in local chaos seed 5 is finding 14.)
 * `router never panics after startup` (Antithesis run `8b5786f45a5167bfb560f65363eda25b-68-0`,
   input hash `-5501261199429569196`, vtime `427.8886`): router2 panicked on a `tokio-rt-worker` with
   `A Tokio 1.x context was found, but it is being shutdown.` (`tokio-1.50.0/src/runtime/time/entry.rs:602`,
