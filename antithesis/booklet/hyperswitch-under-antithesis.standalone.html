@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Hyperswitch Under Antithesis</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+/* Layout: a field-manual booklet. One reading column (~68ch), figures and tables break wider,
+   chapters numbered because they are meant to be read in order. */
+:root {
+  --paper: #F4F6F7;
+  --surface: #FFFFFF;
+  --ink: #16212B;
+  --muted: #56626F;
+  --rule: #D5DBE1;
+  --accent: #0B6A86;
+  --accent-soft: #E2EFF3;
+  --fault: #B8431A;
+  --fault-soft: #F8E7DF;
+  --ok: #2B7349;
+  --ok-soft: #E2F0E7;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --measure: 68ch;
+  --wide: 960px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0E141A; --surface: #151D25; --ink: #E3E9EF; --muted: #9AA7B4; --rule: #2B3641;
+    --accent: #52B6D3; --accent-soft: #12303A; --fault: #F08A61; --fault-soft: #3A2117;
+    --ok: #66C48E; --ok-soft: #14321F; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0E141A; --surface: #151D25; --ink: #E3E9EF; --muted: #9AA7B4; --rule: #2B3641;
+  --accent: #52B6D3; --accent-soft: #12303A; --fault: #F08A61; --fault-soft: #3A2117;
+  --ok: #66C48E; --ok-soft: #14321F; color-scheme: dark;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1.0625rem/1.65 var(--sans);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 4rem;
+}
+.page { max-width: var(--wide); margin: 0 auto; }
+.col { max-width: var(--measure); }
+
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(2.4rem, 7vw, 4.2rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: clamp(1.7rem, 4vw, 2.3rem); font-weight: 600; }
+h3 { font-size: 1.3rem; font-weight: 600; margin-top: 2.2rem; }
+p { margin: 0.9rem 0 0; }
+a { color: var(--accent); text-underline-offset: 0.18em; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+strong { font-weight: 600; }
+code, .mono { font-family: var(--mono); font-size: 0.88em; }
+code { background: var(--accent-soft); padding: 0.08em 0.32em; border-radius: 3px; overflow-wrap: anywhere; }
+ul, ol { padding-left: 1.3rem; margin: 0.8rem 0 0; }
+li { margin-top: 0.4rem; }
+li::marker { color: var(--muted); }
+
+.eyebrow {
+  font: 500 0.78rem/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent);
+}
+
+/* Cover */
+.cover { padding-block: 4.5rem 2.5rem; border-bottom: 1px solid var(--rule); display: grid; gap: 1.4rem; }
+.cover .lede { font-size: 1.2rem; line-height: 1.55; color: var(--ink); max-width: 60ch; margin: 0; }
+.glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1px; background: var(--rule);
+  border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; margin-top: 0.6rem; }
+.glance div { background: var(--surface); padding: 1rem 1.1rem; min-width: 0; }
+.glance dt { font: 500 0.75rem/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.glance dd { margin: 0.4rem 0 0; font-size: 0.98rem; line-height: 1.45; }
+
+/* Contents */
+.toc { padding-block: 2rem; border-bottom: 1px solid var(--rule); }
+.toc ol { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.2rem 2rem; counter-reset: ch; }
+.toc li { counter-increment: ch; margin: 0; display: flex; gap: 0.7rem; align-items: baseline; padding: 0.35rem 0; border-bottom: 1px dotted var(--rule); }
+.toc li::before { content: counter(ch, decimal-leading-zero); font: 500 0.8rem var(--mono); color: var(--muted); min-width: 1.6rem; }
+.toc li.unnumbered::before { content: "··"; }
+.toc a { color: var(--ink); text-decoration: none; }
+.toc a:hover { color: var(--accent); text-decoration: underline; }
+
+/* Chapters */
+.chapter { padding-block: 3.2rem 0.5rem; border-bottom: 1px solid var(--rule); padding-bottom: 3rem; }
+.chapter header { display: grid; gap: 0.5rem; margin-bottom: 0.4rem; }
+.chapter .num { font: 600 0.85rem var(--mono); color: var(--accent); letter-spacing: 0.08em; }
+.lead { font-size: 1.12rem; color: var(--ink); }
+
+/* Callouts */
+.rules { counter-reset: rule; list-style: none; padding: 0; margin: 1.2rem 0 0; display: grid; gap: 0.6rem; }
+.rules li { counter-increment: rule; margin: 0; display: grid; grid-template-columns: 2.2rem 1fr; gap: 0.6rem; align-items: start;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 0.75rem 0.9rem; }
+.rules li::before { content: counter(rule); font: 600 1.05rem var(--display); color: var(--accent); width: 2.2rem; height: 2.2rem;
+  display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: 50%; }
+.rules li > div { min-width: 0; }
+.note { margin-top: 1.4rem; padding: 0.9rem 1.1rem; background: var(--accent-soft); border-radius: 6px; font-size: 0.98rem; }
+.note.fault { background: var(--fault-soft); }
+.note b { font-weight: 600; }
+
+/* Figures */
+figure { margin: 2rem 0 0; }
+.fig-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 1rem; }
+.fig-scroll svg { display: block; width: 100%; height: auto; min-width: 620px; color: var(--ink); }
+figcaption { margin-top: 0.7rem; font-size: 0.93rem; color: var(--muted); max-width: var(--measure); }
+figcaption b { color: var(--ink); font-weight: 600; }
+
+/* SVG styling (page CSS; the drawings stay self-contained) */
+.d-box { fill: var(--surface); stroke: var(--rule); stroke-width: 1.5; }
+.d-box-ink { fill: var(--surface); stroke: var(--ink); stroke-width: 1.3; }
+.d-box-accent { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.d-box-term { fill: var(--ok-soft); stroke: var(--ok); stroke-width: 2; }
+.d-box-out { fill: var(--paper); stroke: var(--ink); stroke-width: 1.3; stroke-dasharray: 2 3; }
+.d-zone { fill: none; stroke: var(--fault); stroke-width: 1.6; stroke-dasharray: 7 5; }
+.d-t { fill: var(--ink); font: 600 13px var(--sans); }
+.d-tm { fill: var(--ink); font: 500 12px var(--mono); }
+.d-s { fill: var(--muted); font: 400 11px var(--sans); }
+.d-l { fill: var(--muted); font: 400 11px var(--sans); }
+.d-lm { fill: var(--muted); font: 400 11px var(--mono); }
+.d-lf { fill: var(--fault); font: 600 11px var(--sans); }
+.d-lfm { fill: var(--fault); font: 500 11px var(--mono); }
+.d-zl { fill: var(--fault); font: 500 11px var(--sans); }
+.d-line { stroke: var(--ink); stroke-width: 1.4; fill: none; }
+.d-dash { stroke: var(--ink); stroke-width: 1.3; fill: none; stroke-dasharray: 5 4; }
+.d-life { stroke: var(--rule); stroke-width: 1.4; stroke-dasharray: 4 4; fill: none; }
+.d-fault { stroke: var(--fault); stroke-width: 1.6; fill: none; }
+.d-head { fill: var(--ink); }
+.d-head-f { fill: var(--fault); }
+.d-band { fill: var(--paper); stroke: var(--rule); }
+
+/* Tables */
+.table-scroll { overflow-x: auto; margin-top: 1.2rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.6rem 0.85rem; border-bottom: 1px solid var(--rule); }
+th { font: 600 0.75rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); background: var(--paper); }
+tr:last-child td { border-bottom: 0; }
+td.mono, td .mono { font-family: var(--mono); font-size: 0.86rem; white-space: nowrap; }
+td.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.yes { color: var(--fault); font-weight: 600; }
+.no { color: var(--ok); font-weight: 600; }
+
+/* Findings */
+.bucket { margin-top: 2.2rem; }
+.bucket > p { max-width: var(--measure); }
+.findings { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 0.7rem; }
+.finding { margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 1rem 1.1rem;
+  display: grid; grid-template-columns: 3.2rem 1fr; gap: 0.2rem 1rem; }
+.finding .fno { font: 600 1.5rem/1 var(--display); color: var(--accent); grid-row: span 3; padding-top: 0.15rem; font-variant-numeric: tabular-nums; }
+.finding h4 { margin: 0; font: 600 1.05rem/1.35 var(--sans); min-width: 0; }
+.finding p { margin: 0.35rem 0 0; font-size: 0.97rem; min-width: 0; }
+.finding .how { font-size: 0.85rem; color: var(--muted); font-family: var(--mono); margin-top: 0.5rem; }
+@media (max-width: 520px) {
+  .finding { grid-template-columns: 1fr; }
+  .finding .fno { grid-row: auto; font-size: 1.15rem; }
+}
+
+/* Process list */
+.steps { counter-reset: st; list-style: none; padding: 0; margin: 1.2rem 0 0; border-left: 2px solid var(--rule); }
+.steps li { counter-increment: st; position: relative; margin: 0; padding: 0 0 1.1rem 1.6rem; }
+.steps li::before { content: counter(st); position: absolute; left: -0.8rem; top: 0.1rem; width: 1.45rem; height: 1.45rem; border-radius: 50%;
+  background: var(--paper); border: 1.5px solid var(--accent); color: var(--accent); font: 600 0.78rem/1.35rem var(--mono); text-align: center; }
+.steps li b { font-weight: 600; }
+
+/* Glossary */
+.gloss { display: grid; grid-template-columns: minmax(9rem, 13rem) 1fr; gap: 0.1rem 1.4rem; margin-top: 1.2rem; }
+.gloss dt { font-family: var(--mono); font-size: 0.9rem; font-weight: 500; padding-top: 0.65rem; border-top: 1px solid var(--rule); color: var(--accent); }
+.gloss dd { margin: 0; padding-block: 0.6rem; border-top: 1px solid var(--rule); min-width: 0; }
+@media (max-width: 560px) {
+  .gloss { grid-template-columns: 1fr; }
+  .gloss dd { border-top: 0; padding-top: 0.2rem; }
+}
+
+pre.cmd { background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 0.9rem 1rem; overflow-x: auto;
+  font: 400 0.86rem/1.6 var(--mono); margin: 1rem 0 0; }
+.colophon { padding-block: 2.5rem 0; color: var(--muted); font-size: 0.9rem; max-width: var(--measure); }
+
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+</style>
+
+</head>
+<body>
+<div class="page">
+
+<header class="cover">
+  <div class="eyebrow">A booklet for newcomers · December 2026</div>
+  <h1>Hyperswitch Under Antithesis</h1>
+  <p class="lede">What it takes to test a payments system by breaking its machines on purpose: how card payments work, what Hyperswitch is, how the test harness around it was built, what it checks, and the fourteen bugs it turned up.</p>
+  <dl class="glance">
+    <div><dt>What was tested</dt><dd>Hyperswitch, Juspay's open-source payments switch, at commit <span class="mono">d09c1606</span>: its REST API, database, cache and background workers.</dd></div>
+    <div><dt>How</dt><dd>Eleven containers inside Antithesis, which kills, pauses and cuts the network between them while a program plays thousands of customers.</dd></div>
+    <div><dt>What it found</dt><dd>14 bugs, one per root cause, each with a script that reproduces it on a laptop. Two touch money directly.</dd></div>
+    <div><dt>Cost so far</dt><dd>4 Antithesis runs, at most 304 of a 600 compute-hour budget. The 4-hour soak run was still going when this was written.</dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="Contents">
+  <div class="eyebrow">Contents</div>
+  <ol>
+    <li><a href="#money">Money on the internet, from scratch</a></li>
+    <li><a href="#hyperswitch">What Hyperswitch is</a></li>
+    <li><a href="#storage">Where the data lives</a></li>
+    <li><a href="#antithesis">What Antithesis does</a></li>
+    <li><a href="#harness">The harness, piece by piece</a></li>
+    <li><a href="#properties">What "correct" means</a></li>
+    <li><a href="#campaign">How the testing went</a></li>
+    <li><a href="#findings">The fourteen bugs</a></li>
+    <li><a href="#anatomy">Anatomy of one bug</a></li>
+    <li><a href="#files">Where things live, and what is next</a></li>
+    <li class="unnumbered"><a href="#glossary">Glossary</a></li>
+  </ol>
+</nav>
+
+<!-- 01 ------------------------------------------------------------------------------------ -->
+<section class="chapter" id="money">
+  <header><span class="num">CHAPTER 01</span><h2>Money on the internet, from scratch</h2></header>
+  <div class="col">
+    <p class="lead">When you type a card number into a shop's checkout page, at least four parties take part before the shop knows it has been paid.</p>
+    <p>The <strong>customer</strong> is you. The <strong>merchant</strong> is the shop. The merchant does not talk to your bank itself; it sends the payment to a <strong>payment processor</strong> such as Stripe or Adyen, a company whose job is to talk to the card networks (Visa, Mastercard) and through them to the <strong>bank</strong> that issued your card. The bank decides whether to approve.</p>
+    <p>A payment happens in steps, and each step has a name you will meet throughout this booklet:</p>
+    <ul>
+      <li><strong>Authorize.</strong> The bank checks the card and the balance and puts a hold on the money. Nothing has moved yet, but the bank has said yes.</li>
+      <li><strong>Capture.</strong> The held money is actually taken. Many shops capture straight away ("automatic capture"); a hotel might authorize at check-in and capture at check-out.</li>
+      <li><strong>Refund.</strong> Some or all of a captured payment goes back to the customer. A payment can have several partial refunds.</li>
+      <li><strong>3DS</strong> (3-D Secure). An extra identity check the bank can ask for: you are sent to a bank page, or get a code on your phone, and approve the payment there. Until you finish, the payment waits.</li>
+    </ul>
+    <p>Payments software lives under a few rules that sound obvious and turn out to be hard to keep when computers crash halfway through a step:</p>
+  </div>
+  <ol class="rules col">
+    <li><div><strong>Charge each payment once, for exactly the agreed amount.</strong> Not twice, not for a different number.</div></li>
+    <li><div><strong>Never refund more than was charged.</strong> Otherwise the merchant loses money it never received.</div></li>
+    <li><div><strong>Never forget a payment you confirmed.</strong> If the system told the shop "payment created", it must still know about that payment tomorrow.</div></li>
+    <li><div><strong>Final means final.</strong> A payment that has <code>succeeded</code>, <code>failed</code> or been <code>cancelled</code> must never drift back to an earlier state.</div></li>
+    <li><div><strong>Be honest about uncertainty.</strong> When the system does not know what happened, it must not answer as if it did.</div></li>
+  </ol>
+  <div class="col">
+    <p>Rule 5 needs a word about how web services answer. Every response carries a three-digit status code. Codes in the <code>200</code>s mean success. Codes in the <code>400</code>s mean "your request was wrong": a client should not retry, because the same request will fail again. Codes in the <code>500</code>s mean "something broke on our side": the request may or may not have taken effect, and retrying later is reasonable. A request that gets no answer at all (a timeout) is in the same unknown state as a 500.</p>
+    <p>So a payment system that answers <code>404 Payment does not exist</code> about a payment that does exist, or <code>401 invalid API key</code> to a valid key during a database hiccup, has not just failed; it has told the shop something false that the shop will act on. Several of the bugs in chapter 8 are exactly that.</p>
+  </div>
+</section>
+
+<!-- 02 ------------------------------------------------------------------------------------ -->
+<section class="chapter" id="hyperswitch">
+  <header><span class="num">CHAPTER 02</span><h2>What Hyperswitch is</h2></header>
+  <div class="col">
+    <p class="lead">Hyperswitch is an open-source <em>payments switch</em> written in Rust by Juspay. It sits between a merchant and many payment processors.</p>
+    <p>A merchant that wants to accept cards through several processors (say, one cheaper for domestic cards and a backup for when the first is down) would normally integrate with each one separately. With Hyperswitch the merchant integrates once, against Hyperswitch's API. Hyperswitch decides which processor gets each payment (this is called <strong>routing</strong>), translates the request into that processor's format, keeps the record of every payment and refund, and handles the slow parts such as 3DS and checking on refunds that are still pending.</p>
+  </div>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 900 150" role="img" aria-label="A payment flows from the customer to the merchant's site, to Hyperswitch, which routes it to a processor, which asks the card network and bank to authorize.">
+        <defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="d-head"/></marker></defs>
+        <rect x="10" y="40" width="120" height="60" rx="6" class="d-box-ink"/>
+        <text x="70" y="66" text-anchor="middle" class="d-t">Customer</text>
+        <text x="70" y="84" text-anchor="middle" class="d-s">types a card</text>
+        <rect x="200" y="40" width="120" height="60" rx="6" class="d-box-ink"/>
+        <text x="260" y="66" text-anchor="middle" class="d-t">Merchant</text>
+        <text x="260" y="84" text-anchor="middle" class="d-s">the shop's server</text>
+        <rect x="390" y="40" width="120" height="60" rx="6" class="d-box-accent"/>
+        <text x="450" y="66" text-anchor="middle" class="d-t">Hyperswitch</text>
+        <text x="450" y="84" text-anchor="middle" class="d-s">picks a processor</text>
+        <rect x="580" y="40" width="120" height="60" rx="6" class="d-box-ink"/>
+        <text x="640" y="66" text-anchor="middle" class="d-t">Processor</text>
+        <text x="640" y="84" text-anchor="middle" class="d-s">Stripe, Adyen, …</text>
+        <rect x="770" y="40" width="120" height="60" rx="6" class="d-box-ink"/>
+        <text x="830" y="66" text-anchor="middle" class="d-t">Card network</text>
+        <text x="830" y="84" text-anchor="middle" class="d-s">and the bank</text>
+        <line x1="130" y1="74" x2="198" y2="74" class="d-line" marker-end="url(#m1)"/>
+        <text x="165" y="64" text-anchor="middle" class="d-l">checkout</text>
+        <line x1="320" y1="74" x2="388" y2="74" class="d-line" marker-end="url(#m1)"/>
+        <text x="355" y="64" text-anchor="middle" class="d-l">one API</text>
+        <line x1="510" y1="74" x2="578" y2="74" class="d-line" marker-end="url(#m1)"/>
+        <text x="545" y="64" text-anchor="middle" class="d-l">charge</text>
+        <line x1="700" y1="74" x2="768" y2="74" class="d-line" marker-end="url(#m1)"/>
+        <text x="735" y="64" text-anchor="middle" class="d-l">authorize</text>
+        <text x="450" y="128" text-anchor="middle" class="d-lm">the part under test</text>
+      </svg>
+    </div>
+    <figcaption><b>Figure 1.</b> Who talks to whom in a card payment. Hyperswitch is the shaded box; everything to its right is replaced in the test by a mock processor that plays the bank.</figcaption>
+  </figure>
+
+  <div class="col">
+    <h3>The objects it keeps</h3>
+    <p>Hyperswitch records a payment as two linked rows. The <strong>payment intent</strong> says what the merchant wants ("charge 104.76 USD to this customer") and holds the overall status. A <strong>payment attempt</strong> is one try at actually doing it through one processor: which processor, which card, and the processor's own reference for the charge, called the <code>connector_transaction_id</code>. A payment can have several attempts if one fails and another processor is tried. <strong>Refunds</strong> hang off the payment. <strong>Merchants</strong> are Hyperswitch's customers; each authenticates with an <strong>API key</strong>, a long secret string sent with every request, which the merchant can revoke.</p>
+    <p>A payment moves through a fixed set of statuses. This is the simplified life of a card payment:</p>
+  </div>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 900 300" role="img" aria-label="Payment status lifecycle: requires_payment_method, then requires_confirmation, then processing or requires_customer_action for 3DS, then succeeded or failed; cancelled is reachable from the first two states. Succeeded, failed and cancelled are terminal.">
+        <defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="d-head"/></marker></defs>
+        <rect x="10" y="140" width="190" height="40" rx="5" class="d-box-ink"/>
+        <text x="105" y="165" text-anchor="middle" class="d-tm">requires_payment_method</text>
+        <rect x="270" y="140" width="175" height="40" rx="5" class="d-box-ink"/>
+        <text x="357" y="165" text-anchor="middle" class="d-tm">requires_confirmation</text>
+        <rect x="520" y="60" width="130" height="40" rx="5" class="d-box-ink"/>
+        <text x="585" y="85" text-anchor="middle" class="d-tm">processing</text>
+        <rect x="520" y="220" width="200" height="40" rx="5" class="d-box-ink"/>
+        <text x="620" y="245" text-anchor="middle" class="d-tm">requires_customer_action</text>
+        <rect x="790" y="60" width="100" height="40" rx="5" class="d-box-term"/>
+        <text x="840" y="85" text-anchor="middle" class="d-tm">succeeded</text>
+        <rect x="790" y="150" width="100" height="40" rx="5" class="d-box-term"/>
+        <text x="840" y="175" text-anchor="middle" class="d-tm">failed</text>
+        <rect x="290" y="30" width="120" height="40" rx="5" class="d-box-term"/>
+        <text x="350" y="55" text-anchor="middle" class="d-tm">cancelled</text>
+        <!-- add card -->
+        <line x1="200" y1="160" x2="268" y2="160" class="d-line" marker-end="url(#m2)"/>
+        <text x="235" y="150" text-anchor="middle" class="d-l">add card</text>
+        <!-- cancel arrows -->
+        <path d="M150 140 L300 72" class="d-line" marker-end="url(#m2)"/>
+        <line x1="350" y1="140" x2="350" y2="72" class="d-line" marker-end="url(#m2)"/>
+        <text x="200" y="104" text-anchor="middle" class="d-l">cancel</text>
+        <!-- confirm to processing -->
+        <path d="M445 160 L482 160 L482 80 L518 80" class="d-line" marker-end="url(#m2)"/>
+        <text x="474" y="124" text-anchor="end" class="d-l">confirm</text>
+        <!-- confirm to 3DS -->
+        <path d="M400 180 L400 240 L518 240" class="d-line" marker-end="url(#m2)"/>
+        <text x="458" y="232" text-anchor="middle" class="d-l">confirm, 3DS card</text>
+        <!-- 3DS done -->
+        <line x1="585" y1="220" x2="585" y2="102" class="d-line" marker-end="url(#m2)"/>
+        <text x="593" y="166" class="d-l">challenge finished</text>
+        <!-- outcome fork -->
+        <path d="M650 80 L788 80" class="d-line" marker-end="url(#m2)"/>
+        <text x="760" y="72" text-anchor="middle" class="d-l">approved</text>
+        <path d="M740 80 L740 170 L788 170" class="d-line" marker-end="url(#m2)"/>
+        <text x="732" y="134" text-anchor="end" class="d-l">declined</text>
+      </svg>
+    </div>
+    <figcaption><b>Figure 2.</b> The statuses a payment moves through (simplified). The green boxes are <b>terminal</b>: once a payment reaches one, it must never move again. The names are Hyperswitch's own, and they appear in every log and test result.</figcaption>
+  </figure>
+
+  <div class="col">
+    <h3>The moving parts</h3>
+    <p>Hyperswitch is not one program but several, which matters because each one can crash on its own:</p>
+    <ul>
+      <li><strong>Router.</strong> The API server: every merchant request lands here. In production there are many copies behind a load balancer; the test runs two.</li>
+      <li><strong>Postgres.</strong> The relational database, the permanent record of every payment, refund, merchant and key.</li>
+      <li><strong>Redis.</strong> A fast in-memory store used for caching, for locks and, in "KV mode", as the first place payments are written. Chapter 3 explains why that is delicate.</li>
+      <li><strong>Drainer.</strong> A worker that copies KV-mode writes from Redis into Postgres.</li>
+      <li><strong>Scheduler.</strong> Background jobs, such as "ask the processor again in 60 seconds whether this pending refund has gone through". A <em>producer</em> finds jobs that are due and puts them on a queue; a <em>consumer</em> runs them.</li>
+      <li><strong>Superposition.</strong> A configuration service the router reads settings from.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 03 ------------------------------------------------------------------------------------ -->
+<section class="chapter" id="storage">
+  <header><span class="num">CHAPTER 03</span><h2>Where the data lives</h2></header>
+  <div class="col">
+    <p class="lead">Most of the bugs found here live in the gap between two stores that are supposed to agree.</p>
+    <p>Think of <strong>Postgres</strong> as a filing cabinet: slower to use, but what goes in stays in, and it survives a power cut. Think of <strong>Redis</strong> as a whiteboard next to it: very fast, but entries can be wiped, and Hyperswitch deliberately gives many of them an expiry time.</p>
+    <p>Hyperswitch uses Redis for three different jobs:</p>
+    <ul>
+      <li><strong>Cache.</strong> API keys and merchant settings are read on every request, so routers keep a copy in their own memory and in Redis. When a key is revoked, the router that handled the revocation deletes the cached copy and broadcasts a "forget this" message over Redis so the other routers drop theirs too. If a router misses that message, it keeps accepting a revoked key.</li>
+      <li><strong>Locks.</strong> Only one request may work on a given payment at a time. The router takes a lock in Redis before, say, confirming a payment, and releases it afterwards. Locks expire after 180 seconds in case the router dies while holding one.</li>
+      <li><strong>KV mode.</strong> A per-merchant setting that makes writes go to Redis first, for speed. This is the important one.</li>
+    </ul>
+  </div>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 880 320" role="img" aria-label="KV mode write path: the router saves the object into a Redis hash, queues the change on the drainer stream, the drainer reads the stream and replays the change into Postgres later. Reads try the Redis hash first and fall back to Postgres when Redis has no copy.">
+        <defs>
+          <marker id="m4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="d-head"/></marker>
+        </defs>
+        <rect x="10" y="110" width="110" height="50" rx="6" class="d-box-ink"/>
+        <text x="65" y="132" text-anchor="middle" class="d-t">client</text>
+        <text x="65" y="149" text-anchor="middle" class="d-s">merchant's server</text>
+        <rect x="170" y="110" width="120" height="50" rx="6" class="d-box-accent"/>
+        <text x="230" y="132" text-anchor="middle" class="d-t">router</text>
+        <text x="230" y="149" text-anchor="middle" class="d-s">API server</text>
+        <rect x="350" y="20" width="280" height="196" rx="10" class="d-box"/>
+        <text x="490" y="42" text-anchor="middle" class="d-t">redis</text>
+        <rect x="370" y="56" width="240" height="56" rx="6" class="d-box-ink"/>
+        <text x="490" y="80" text-anchor="middle" class="d-t">payment's hash</text>
+        <text x="490" y="98" text-anchor="middle" class="d-s">expires 180 s after the last write</text>
+        <rect x="370" y="140" width="240" height="56" rx="6" class="d-box-ink"/>
+        <text x="490" y="164" text-anchor="middle" class="d-t">drainer stream</text>
+        <text x="490" y="182" text-anchor="middle" class="d-s">ordered queue of pending changes</text>
+        <rect x="700" y="140" width="160" height="56" rx="6" class="d-box-ink"/>
+        <text x="780" y="164" text-anchor="middle" class="d-t">drainer</text>
+        <text x="780" y="182" text-anchor="middle" class="d-s">runs behind, by ms or minutes</text>
+        <rect x="350" y="252" width="280" height="56" rx="6" class="d-box-ink"/>
+        <text x="490" y="276" text-anchor="middle" class="d-t">postgres</text>
+        <text x="490" y="294" text-anchor="middle" class="d-s">the permanent record</text>
+        <line x1="120" y1="135" x2="168" y2="135" class="d-line" marker-end="url(#m4)"/>
+        <text x="144" y="126" text-anchor="middle" class="d-l">request</text>
+        <line x1="290" y1="122" x2="368" y2="86" class="d-line" marker-end="url(#m4)"/>
+        <text x="316" y="92" text-anchor="middle" class="d-l">① save</text>
+        <line x1="290" y1="148" x2="368" y2="168" class="d-line" marker-end="url(#m4)"/>
+        <text x="318" y="178" text-anchor="middle" class="d-l">② queue</text>
+        <line x1="610" y1="168" x2="698" y2="168" class="d-line" marker-end="url(#m4)"/>
+        <text x="654" y="160" text-anchor="middle" class="d-l">③ read</text>
+        <path d="M780 196 L780 280 L632 280" class="d-line" marker-end="url(#m4)"/>
+        <text x="788" y="240" class="d-l">④ replay later</text>
+        <path d="M230 160 L230 280 L348 280" class="d-dash" marker-end="url(#m4)"/>
+        <text x="238" y="216" class="d-l">read here only if</text>
+        <text x="238" y="230" class="d-l">Redis has no copy</text>
+      </svg>
+    </div>
+    <figcaption><b>Figure 3.</b> A write in KV mode. The router saves the new state of the object in Redis (①) and queues the same change on a stream (②); the drainer copies it into Postgres later (③, ④). Reads look in Redis first and use Postgres only when the Redis copy is missing. In the test the expiry is 180 seconds; upstream's default is 900.</figcaption>
+  </figure>
+
+  <div class="col">
+    <p>Look at what has to go right for a KV write to become permanent. Steps ① and ② are two separate commands sent to Redis. The drainer has to be alive and keeping up. And it has to copy the change before the Redis entry expires, because once the entry is gone, reads silently fall back to whatever Postgres has, which may be older or nothing at all.</p>
+    <p>Every one of those conditions can be broken by a crash, a slow network or a restart at the wrong moment. That is precisely the kind of situation a normal test never produces and Antithesis produces all the time.</p>
+  </div>
+</section>
+
+<!-- 04 ------------------------------------------------------------------------------------ -->
+<section class="chapter" id="antithesis">
+  <header><span class="num">CHAPTER 04</span><h2>What Antithesis does</h2></header>
+  <div class="col">
+    <p class="lead">Antithesis runs your whole system inside a simulated computer that it fully controls, and then misbehaves on purpose.</p>
+    <p>Everything inside the simulation is <strong>deterministic</strong>: the clock, the network, the order in which threads run, every random number. Given the same inputs it does exactly the same thing, down to the microsecond. That has two consequences.</p>
+    <p>First, Antithesis can inject <strong>faults</strong> freely: kill a container, freeze it for 30 seconds, cut the network between two machines, slow a link down, make one machine's clock jump, starve a process of CPU. It does this constantly and in combinations a human would not think to try.</p>
+    <p>Second, nothing is ever lost. When something goes wrong, the exact history that led there can be replayed, inspected and <strong>branched</strong>: Antithesis can go back to any moment and try a different future from there. A moment is addressed by two values you will see in every bug report: an <strong>input hash</strong>, which names one timeline, and a <strong>vtime</strong>, the number of simulated seconds since that timeline began. Engineers can even open a shell inside the simulation at a past moment and inspect a database as it was.</p>
+    <p>Antithesis also watches which lines of code have run (the programs are compiled with <strong>coverage instrumentation</strong>), and it steers towards timelines that reach code no earlier timeline reached. Over a few hours it explores far more combinations of timing and failure than ordinary tests ever reach.</p>
+    <h3>Properties: how a test says "this is wrong"</h3>
+    <p>The test program states what must be true as <strong>assertions</strong>, small checks with a fixed name. Antithesis collects every evaluation of every assertion across all timelines and reports each named one as a <strong>property</strong> that passed or failed. There are three useful kinds:</p>
+    <ul>
+      <li><strong>Always</strong>: must hold every single time it is checked. "A payment never leaves a terminal status."</li>
+      <li><strong>Sometimes</strong>: must be true at least once somewhere. "A customer finishes a 3DS challenge." These prove the test actually reached the interesting situations; a test that never gets there passes vacuously.</li>
+      <li><strong>Reachable / Unreachable</strong>: a line of code that must (or must never) be hit. "The drainer never panics."</li>
+    </ul>
+    <h3>What it costs</h3>
+    <p>Antithesis bills in <strong>compute hours</strong>. On the standard tier one hour of wall-clock testing uses 48 of them, because many simulations run in parallel. This project had a budget of 600 compute hours.</p>
+  </div>
+</section>
+
+<!-- 05 ------------------------------------------------------------------------------------ -->
+<section class="chapter" id="harness">
+  <header><span class="num">CHAPTER 05</span><h2>The harness, piece by piece</h2></header>
+  <div class="col">
+    <p class="lead">The harness is a small, complete Hyperswitch deployment plus two programs that play the outside world: one plays the shops and their customers, the other plays the bank.</p>
+    <p>All of it is described in one Docker Compose file, a list of containers with their images and settings, which Antithesis starts inside its simulation.</p>
+  </div>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 920 440" role="img" aria-label="Test deployment: the driver and mock processor sit outside the faulted zone. Inside it, two routers talk to Redis, Postgres and Superposition; two drainers copy from Redis to Postgres; the scheduler producer and consumer use Redis and Postgres.">
+        <defs><marker id="m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="d-head"/></marker></defs>
+        <text x="96" y="62" text-anchor="middle" class="d-l">outside world</text>
+        <text x="96" y="76" text-anchor="middle" class="d-l">(never faulted)</text>
+        <rect x="16" y="90" width="160" height="58" rx="6" class="d-box-out"/>
+        <text x="96" y="114" text-anchor="middle" class="d-t">driver</text>
+        <text x="96" y="132" text-anchor="middle" class="d-s">plays the customers</text>
+        <rect x="16" y="292" width="160" height="58" rx="6" class="d-box-out"/>
+        <text x="96" y="316" text-anchor="middle" class="d-t">processor</text>
+        <text x="96" y="334" text-anchor="middle" class="d-s">mock bank, "phonypay"</text>
+        <line x1="96" y1="148" x2="96" y2="290" class="d-line" marker-end="url(#m3)"/>
+        <text x="104" y="212" class="d-l">finish 3DS,</text>
+        <text x="104" y="226" class="d-l">read ledger</text>
+
+        <rect x="206" y="16" width="700" height="408" rx="10" class="d-zone"/>
+        <text x="222" y="412" class="d-zl">Antithesis injects faults in here: kills, pauses, network splits, slow links, clock jumps</text>
+
+        <rect x="240" y="86" width="150" height="270" rx="8" class="d-box-accent"/>
+        <text x="315" y="106" text-anchor="middle" class="d-t">routers</text>
+        <rect x="255" y="120" width="120" height="44" rx="5" class="d-box-ink"/>
+        <text x="315" y="147" text-anchor="middle" class="d-tm">router1</text>
+        <rect x="255" y="290" width="120" height="44" rx="5" class="d-box-ink"/>
+        <text x="315" y="317" text-anchor="middle" class="d-tm">router2</text>
+        <text x="315" y="216" text-anchor="middle" class="d-s">two copies of the</text>
+        <text x="315" y="231" text-anchor="middle" class="d-s">API server</text>
+
+        <line x1="176" y1="119" x2="238" y2="119" class="d-line" marker-end="url(#m3)"/>
+        <text x="207" y="110" text-anchor="middle" class="d-l">API calls</text>
+        <line x1="240" y1="321" x2="178" y2="321" class="d-line" marker-end="url(#m3)"/>
+        <text x="209" y="300" text-anchor="middle" class="d-l">charge,</text>
+        <text x="209" y="313" text-anchor="middle" class="d-l">refund</text>
+
+        <rect x="470" y="86" width="150" height="50" rx="6" class="d-box-ink"/>
+        <text x="545" y="108" text-anchor="middle" class="d-t">redis</text>
+        <text x="545" y="125" text-anchor="middle" class="d-s">fast, in memory</text>
+        <line x1="390" y1="114" x2="468" y2="114" class="d-line" marker-end="url(#m3)"/>
+        <text x="430" y="92" text-anchor="middle" class="d-l">KV writes,</text>
+        <text x="430" y="105" text-anchor="middle" class="d-l">cache, locks</text>
+
+        <rect x="465" y="196" width="160" height="66" rx="6" class="d-box-ink"/>
+        <text x="545" y="216" text-anchor="middle" class="d-t">drainers ×2</text>
+        <text x="545" y="233" text-anchor="middle" class="d-s">copy Redis to Postgres</text>
+        <text x="545" y="250" text-anchor="middle" class="d-lm">drainer1, drainer2</text>
+        <line x1="545" y1="136" x2="545" y2="194" class="d-line" marker-end="url(#m3)"/>
+        <text x="553" y="170" class="d-l">change stream</text>
+
+        <rect x="470" y="322" width="150" height="50" rx="6" class="d-box-ink"/>
+        <text x="545" y="344" text-anchor="middle" class="d-t">postgres</text>
+        <text x="545" y="361" text-anchor="middle" class="d-s">durable database</text>
+        <line x1="545" y1="262" x2="545" y2="320" class="d-line" marker-end="url(#m3)"/>
+        <text x="553" y="296" class="d-l">replay writes</text>
+        <line x1="390" y1="347" x2="468" y2="347" class="d-line" marker-end="url(#m3)"/>
+        <text x="430" y="338" text-anchor="middle" class="d-l">reads, writes</text>
+
+        <rect x="700" y="76" width="170" height="114" rx="8" class="d-box"/>
+        <text x="785" y="98" text-anchor="middle" class="d-t">scheduler</text>
+        <rect x="715" y="110" width="140" height="32" rx="5" class="d-box-ink"/>
+        <text x="785" y="131" text-anchor="middle" class="d-tm">producer</text>
+        <rect x="715" y="148" width="140" height="32" rx="5" class="d-box-ink"/>
+        <text x="785" y="169" text-anchor="middle" class="d-tm">consumer</text>
+        <line x1="698" y1="111" x2="622" y2="111" class="d-line" marker-start="url(#m3)" marker-end="url(#m3)"/>
+        <text x="660" y="102" text-anchor="middle" class="d-l">job queue</text>
+        <path d="M730 190 L730 347 L622 347" class="d-line" marker-end="url(#m3)"/>
+        <text x="738" y="266" class="d-l">job table</text>
+
+        <rect x="760" y="322" width="130" height="50" rx="6" class="d-box-ink"/>
+        <text x="825" y="344" text-anchor="middle" class="d-t">superposition</text>
+        <text x="825" y="361" text-anchor="middle" class="d-s">config service</text>
+        <path d="M315 356 L315 392 L825 392 L825 374" class="d-line" marker-end="url(#m3)"/>
+        <text x="570" y="386" text-anchor="middle" class="d-l">settings</text>
+      </svg>
+    </div>
+    <figcaption><b>Figure 4.</b> The eleven containers. Faults hit everything inside the dashed box. The driver and the mock processor stand for the shop's customers and the bank, which are outside Hyperswitch's data centre, so faulting them would test the test instead of Hyperswitch. (The scheduler consumer runs the router's code and also calls the processor; that arrow is left out.)</figcaption>
+  </figure>
+
+  <div class="col">
+    <h3>Why two of everything</h3>
+    <p>With a single router, a stale cache can never disagree with another router's cache. Running two routers and two drainers lets the test catch the bugs that only appear when copies of the same program share Redis and Postgres, which is how Hyperswitch runs in production. Each Hyperswitch process runs under a small <code>supervise</code> script that restarts it when it exits on its own, the way Kubernetes would. Hyperswitch processes deliberately exit when they lose Redis for too long and rely on being restarted.</p>
+
+    <h3>Two merchants, two storage modes</h3>
+    <p>The test creates two merchants with the same processor setup. <code>antkv_merchant</code> runs in KV mode; <code>antpg_merchant</code> writes straight to Postgres. When a bug appears only for the first, KV mode is the suspect.</p>
+
+    <h3>The mock processor ("the bank")</h3>
+    <p>Real processors cannot run inside the simulation, so the harness has its own. It speaks the HTTP protocol of Hyperswitch's built-in test connector, so Hyperswitch talks to it over the faulty network exactly as it would to a real one. Crucially, it keeps a <strong>ledger</strong> of every charge and refund it actually performed. That ledger is the ground truth: the test can compare what Hyperswitch <em>claims</em> happened with what the bank <em>did</em>. It never refuses an over-refund, so if refunds ever exceed a charge, Hyperswitch's own checks failed.</p>
+    <p>The card number chooses the bank's behaviour, as with real test cards:</p>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Card number</th><th>What the mock bank does</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">4111 1111 1111 1111</td><td>Approves the charge.</td></tr>
+        <tr><td class="mono">4000 0000 0000 0002</td><td>Declines it.</td></tr>
+        <tr><td class="mono">4000 0038 0000 0446</td><td>Asks for a 3DS challenge; the driver later passes or fails it at the bank.</td></tr>
+        <tr><td class="mono">4242 4242 4242 4242</td><td>Approves; refunds stay pending for 4 seconds, so Hyperswitch has to check back.</td></tr>
+        <tr><td class="mono">5555 5555 5555 4444</td><td>Approves; refunds fail.</td></tr>
+        <tr><td class="mono">4000 0000 0000 0119</td><td>Answers with a server error (HTTP 500).</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="col">
+    <h3>The driver ("the customers")</h3>
+    <p>The driver is a Rust program that sets up the merchants, their API keys and processor connections, and then acts like a crowd of shoppers and shop servers, all at once and at random. On each step it picks one action:</p>
+    <ul>
+      <li>create a payment, with or without a card, sometimes reusing a payment id on purpose;</li>
+      <li>confirm it, cancel it, or change its amount before confirming;</li>
+      <li>finish a 3DS challenge at the bank, then come back through Hyperswitch's redirect page like a browser would;</li>
+      <li>read a payment back, sometimes asking Hyperswitch to re-check with the processor (<code>force_sync</code>);</li>
+      <li>refund in full, in part, too much, or twice with the same refund id, including on payments old enough that their Redis copy has expired;</li>
+      <li>list payments, read the bank's ledger, create new API keys and revoke old ones.</li>
+    </ul>
+    <p>Alongside, the driver keeps a <strong>model</strong>: its own record of everything it was told. Each response is checked against that model and against the bank's ledger.</p>
+    <p>The hardest part of writing the model is uncertainty. When a request times out, the driver does not know whether it took effect. It therefore sorts every answer into three bins: <strong>acknowledged</strong> (a 2xx, it happened), <strong>rejected</strong> (a 4xx, nothing happened) and <strong>unknown</strong> (a 5xx or no answer, maybe). A payment whose creation is unknown may or may not exist; a later read is allowed to find it either way. Getting these bins right took several rounds (chapter 7).</p>
+    <p>Rarely, the driver runs an <strong>eventually</strong> step: it asks Antithesis to stop all faults, waits for the system to recover (including for any leftover 180-second locks to expire), and then checks that everything converged. Every acknowledged payment must still exist, the bank and Hyperswitch must agree on every amount, every pending refund must be resolved, and every revoked key must be refused by every router.</p>
+
+    <h3>Small changes inside Hyperswitch</h3>
+    <p>A few checks can only be made from inside Hyperswitch's own code, so the harness applies a small patch (<code>sut/antithesis.patch</code>) before building. It adds a panic hook that reports any crash after startup in the router, drainer or scheduler; checks in the drainer that every queued change can be read and that every replayed update finds its row in Postgres; and markers on rare failure paths, such as "KV write saved in Redis but the queue append failed", so the test can show those paths were reached. The patch changes no behaviour.</p>
+    <p>Two settings differ from upstream defaults so that rare events happen within a test's few simulated minutes: KV entries expire after 180 seconds instead of 900, and the drainer's lock flag after 60 seconds instead of 300, keeping the same ratio.</p>
+  </div>
+</section>
+
+<!-- 06 ------------------------------------------------------------------------------------ -->
+<section class="chapter" id="properties">
+  <header><span class="num">CHAPTER 06</span><h2>What "correct" means</h2></header>
+  <div class="col">
+    <p class="lead">The rules from chapter 1 become several dozen named properties. These are the main ones, in the exact words Antithesis reports them.</p>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Rule</th><th>Property</th><th>Checked</th></tr></thead>
+      <tbody>
+        <tr><td>Charge once, exactly</td><td><span class="mono">the processor charges each payment at most once</span></td><td>always</td></tr>
+        <tr><td></td><td><span class="mono">once faults stop, a succeeded payment was charged exactly its amount at the processor</span></td><td>after faults</td></tr>
+        <tr><td></td><td><span class="mono">a payment response has the amount it was created with</span></td><td>always</td></tr>
+        <tr><td>Refund limits</td><td><span class="mono">succeeded refunds never exceed the payment amount</span></td><td>always</td></tr>
+        <tr><td></td><td><span class="mono">refunds at the processor never exceed the charged amount</span></td><td>always</td></tr>
+        <tr><td>Never forget</td><td><span class="mono">an acknowledged payment is never lost</span></td><td>always</td></tr>
+        <tr><td></td><td><span class="mono">acknowledged payments survive once faults stop</span></td><td>after faults</td></tr>
+        <tr><td></td><td><span class="mono">only one create succeeds per merchant and payment id</span></td><td>always</td></tr>
+        <tr><td>Final means final</td><td><span class="mono">a payment never leaves a terminal status</span></td><td>always</td></tr>
+        <tr><td></td><td><span class="mono">a synced 3DS payment never shows the opposite of the processor's outcome</span></td><td>always</td></tr>
+        <tr><td>Honest answers</td><td><span class="mono">a valid payment create is never rejected</span></td><td>always</td></tr>
+        <tr><td></td><td><span class="mono">payment retrieve succeeds once faults stop</span></td><td>after faults</td></tr>
+        <tr><td>Stores agree</td><td><span class="mono">once faults stop, the payments list agrees with payment retrieve</span></td><td>after faults</td></tr>
+        <tr><td></td><td><span class="mono">a payment list only shows the merchant's own payments</span></td><td>always</td></tr>
+        <tr><td>Security</td><td><span class="mono">a revoked API key is rejected by every router</span></td><td>10 s after revoking</td></tr>
+        <tr><td>Recovery</td><td><span class="mono">the scheduler resolves pending refunds once faults stop</span></td><td>after faults</td></tr>
+        <tr><td></td><td><span class="mono">every router serves requests again once faults stop</span></td><td>after faults</td></tr>
+        <tr><td>No crashes</td><td><span class="mono">router / drainer / scheduler never panics after startup</span></td><td>inside Hyperswitch</td></tr>
+        <tr><td></td><td><span class="mono">drainer update query matches a row in postgres</span></td><td>inside Hyperswitch</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="col">
+    <p>Next to these sit "sometimes" properties that prove coverage, for example <span class="mono">a customer finishes a 3DS challenge</span>, <span class="mono">a KV merchant refunds a payment after its redis entry could have expired</span> and <span class="mono">a duplicate payment create is rejected</span>. If one of those never fires, the run did not test what it claims to, whatever the other results say.</p>
+  </div>
+</section>
+
+<!-- 07 ------------------------------------------------------------------------------------ -->
+<section class="chapter" id="campaign">
+  <header><span class="num">CHAPTER 07</span><h2>How the testing went</h2></header>
+  <div class="col">
+    <p class="lead">The plan was short smoke runs to shake out the harness, then a long soak run to look for rare bugs. In practice it went in five stages.</p>
+  </div>
+  <ol class="steps col">
+    <li><b>Bring-up.</b> Getting eleven containers to start reliably inside a sealed network already turned up two bugs: the router refuses to start while its config service is down, even with the backup file meant for that case (finding 03), and the scheduler crashes with a documented logging setting (finding 04).</li>
+    <li><b>Local fault injection.</b> For about eleven hours every Antithesis launch was rejected. The cause was a mismatch between the command-line tool and the server: the server had started checking parameter types, and the tool sent numbers as text. While that was investigated, the harness got its own small fault injector (<code>scripts/local-chaos.sh</code>) that kills, pauses and disconnects containers on a laptop. It found findings 01, 02 and 05 to 09.</li>
+    <li><b>Run 1 (16 compute hours).</b> The first real Antithesis run, launched once the launch problem was worked around. It found findings 10 and 11, and showed that some failures were the driver's own mistakes.</li>
+    <li><b>Run 2 (48 compute hours, one hour).</b> Showed that the drainer crash in finding 06 was far worse than first thought, and found finding 13. Runs 1 and 2 together exposed four driver bugs, all since fixed: the driver treated a bare "408 request timeout" as a rejection although nothing had been processed; counted a payment as lost when its creation was still in flight; recorded a 3DS result before the bank confirmed it; and read payments back while leftover locks from crashed routers still blocked them.</li>
+    <li><b>Run 3 (48 compute hours) and run 4 (192 compute hours, four hours).</b> Run 3 confirmed that the fixed driver no longer raised false alarms, and found finding 12. Run 4 is the soak run; at the time of writing it had found finding 14 and a second way into finding 13.</li>
+  </ol>
+  <div class="col">
+    <h3>From a red property to a bug report</h3>
+    <p>A failed property is a symptom, not a diagnosis. Every one was taken through the same steps before anything was written up:</p>
+  </div>
+  <ol class="steps col">
+    <li><b>Pick a failing example</b> and its moment: the input hash and vtime.</li>
+    <li><b>Download that timeline's logs</b>: every container's output, every fault Antithesis injected, every assertion, in simulated-time order.</li>
+    <li><b>Rebuild the story</b>: which requests touched the object, which router handled them, which machine was down or frozen at that second.</li>
+    <li><b>Read Hyperswitch's code</b> along that path until the behaviour is explained line by line.</li>
+    <li><b>Reproduce it without Antithesis</b>, on a laptop, with a short script. A bug that only fails in the simulation is not finished.</li>
+    <li><b>Decide whose fault it is.</b> If the driver's model was wrong, fix the driver. If Hyperswitch was wrong, check upstream for an existing report, then write one issue per root cause.</li>
+  </ol>
+  <div class="col">
+    <p>Much of the log reading ran in parallel, with several investigations at once; every conclusion was checked against the code and a local reproduction before it went into a report. Where no single example settled the question, Antithesis allowed commands to be run inside a past moment of a running test, for instance to read Redis and Postgres a fraction of a second before a failure.</p>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Run</th><th>Length</th><th class="num">Compute hours</th><th>What it found</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">64587db1</td><td>smoke, ~20 min</td><td class="num">16.0</td><td>Findings 10 and 11; evidence for 05, 06, 08</td></tr>
+        <tr><td class="mono">8b5786f4</td><td>1 hour</td><td class="num">48.1</td><td>Finding 13; 06 shown to stall draining for good; four driver bugs</td></tr>
+        <tr><td class="mono">763b1601</td><td>1 hour</td><td class="num">≤ 48</td><td>Finding 12; driver fixes confirmed</td></tr>
+        <tr><td class="mono">8f5054dd</td><td>4-hour soak</td><td class="num">≤ 192</td><td>Finding 14; second trigger for 13 (in progress)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 08 ------------------------------------------------------------------------------------ -->
+<section class="chapter" id="findings">
+  <header><span class="num">CHAPTER 08</span><h2>The fourteen bugs</h2></header>
+  <div class="col">
+    <p class="lead">Each finding is a separate root cause, written up as a GitHub-style issue with the code location and a script that reproduces it. Here they are grouped by what goes wrong for the people using Hyperswitch.</p>
+  </div>
+
+  <div class="bucket">
+    <h3>Money goes to the wrong place</h3>
+    <ul class="findings">
+      <li class="finding"><span class="fno">01</span><h4>Refunds can exceed the payment once its Redis copy has expired</h4>
+        <p>To check a new refund, Hyperswitch adds up the earlier ones. In KV mode it reads them from the payment's Redis entry and looks in Postgres only if that entry is empty. After the entry expires, the next refund recreates it holding only itself, so later refunds no longer see the older ones. The total refunded can end up larger than the amount charged.</p>
+        <p class="how">found by local fault injection · KV mode only</p></li>
+      <li class="finding"><span class="fno">08</span><h4>A rejected amount change is applied anyway</h4>
+        <p>Changing the amount of a payment that is waiting for 3DS is refused with an error, but the new amount has already been saved. The payment then succeeds and reports an amount the bank never charged. It needs no faults at all.</p>
+        <p class="how">found by comparing against the bank's ledger</p></li>
+    </ul>
+  </div>
+
+  <div class="bucket">
+    <h3>Confirmed data is lost or silently undone</h3>
+    <ul class="findings">
+      <li class="finding"><span class="fno">06</span><h4>A drainer that crashed once can never restart, and stops copying data</h4>
+        <p>The drainer crashes when Postgres is slow, leaving a lock behind and a counter of "jobs in progress" that never returns to zero. Later, when Redis blips, the drainer tries to shut down for a restart and waits forever for that counter. In run 2 both drainers sat like this for the rest of the test, copying nothing; once Redis entries expired, an acknowledged payment returned "does not exist" and a cancelled one came back as uncancelled.</p>
+        <p class="how">found by local fault injection; worsened in Antithesis run 2</p></li>
+      <li class="finding"><span class="fno">11</span><h4>Updates write back a whole stale copy of the payment attempt</h4>
+        <p>In KV mode, updating an attempt writes the caller's entire copy back to Redis, not just the changed field. A background task that saves the customer's card holds a copy from before the bank answered, and overwrites the bank's answer. Refunds then fail, and 3DS payments stay "processing" forever.</p>
+        <p class="how">found in Antithesis run 1 · KV mode only</p></li>
+      <li class="finding"><span class="fno">13</span><h4>A write can exist only in Redis, served as real, then vanish</h4>
+        <p>Saving the object in Redis and queueing it for Postgres are two separate commands. If the second fails, or is never sent because the first command's reply was lost, the request reports an error, yet every read shows the change until the Redis entry expires and the change disappears. In run 4 a payment charged at the bank was heading for "does not exist". Chapter 9 walks through it.</p>
+        <p class="how">found in Antithesis runs 2 and 4 · KV mode only</p></li>
+    </ul>
+  </div>
+
+  <div class="bucket">
+    <h3>Wrong answers to the shop</h3>
+    <ul class="findings">
+      <li class="finding"><span class="fno">12</span><h4>"Payment does not exist" for a payment that does</h4>
+        <p>Reading a payment also loads its refunds, disputes and similar records. If any of those lookups hits a storage hiccup, the whole read answers <code>404 Payment does not exist</code>, a definite "no" that a shop may act on by recreating or writing off the payment.</p>
+        <p class="how">found in Antithesis run 3</p></li>
+      <li class="finding"><span class="fno">14</span><h4>A half-finished confirm leaves a payment stuck in "processing" forever</h4>
+        <p>Confirming saves the payment's status and its attempt as two independent writes. If only the status write lands, the payment says "processing" while no bank was ever contacted. After that, re-checking returns <code>400 No eligible connector</code>, and confirming, cancelling or editing are all refused because the payment is "processing".</p>
+        <p class="how">found in Antithesis run 4</p></li>
+      <li class="finding"><span class="fno">10</span><h4>A valid API key is reported as invalid during a storage hiccup</h4>
+        <p>When Redis or Postgres is briefly unreachable while a request is being authenticated, Hyperswitch answers <code>401 invalid API key</code> instead of a server error. Shops treat a 401 as bad credentials and do not retry.</p>
+        <p class="how">found in Antithesis run 1</p></li>
+      <li class="finding"><span class="fno">02</span><h4>A duplicate refund id returns a server error</h4>
+        <p>In KV mode, reusing a refund id gives <code>500 Something went wrong</code> instead of the intended "duplicate refund request", which invites the client to retry.</p>
+        <p class="how">found in the first local smoke run · KV mode only</p></li>
+    </ul>
+  </div>
+
+  <div class="bucket">
+    <h3>Revoked API keys keep working</h3>
+    <ul class="findings">
+      <li class="finding"><span class="fno">07</span><h4>A slow lookup puts a revoked key back into the cache</h4>
+        <p>A request that read the key just before it was revoked can write it into the cache just after, where it stays valid for up to an hour. This matches an open upstream pull request (#14981).</p>
+        <p class="how">found by local fault injection · already known upstream</p></li>
+      <li class="finding"><span class="fno">09</span><h4>Routers stop hearing "forget this key" after a short Redis restart</h4>
+        <p>Routers subscribe to Redis to hear about revocations. After Redis restarts for a few seconds they never subscribe again, so every revocation from then on is ignored by that router until the router itself restarts. In one test history 223 revoked keys were still accepted.</p>
+        <p class="how">found by local fault injection; common in Antithesis run 2</p></li>
+    </ul>
+  </div>
+
+  <div class="bucket">
+    <h3>Operations and recovery</h3>
+    <ul class="findings">
+      <li class="finding"><span class="fno">05</span><h4>Background jobs get stranded</h4>
+        <p>When a scheduler consumer dies after taking a job but before finishing it, nothing ever retries it. Several other paths strand jobs the same way. Refunds the bank has settled then stay "pending" in Hyperswitch indefinitely.</p>
+        <p class="how">found by local fault injection</p></li>
+      <li class="finding"><span class="fno">03</span><h4>The config-service backup does not prevent a failed start</h4>
+        <p>The router panics at startup when Superposition is unreachable, although its documented backup file exists for exactly that case.</p>
+        <p class="how">found while bringing the harness up</p></li>
+      <li class="finding"><span class="fno">04</span><h4>A documented log setting crashes the scheduler</h4>
+        <p>With the console log level set to WARN and the default log format, the scheduler producer panics on its first job fetch, so no background job ever runs.</p>
+        <p class="how">found while bringing the harness up</p></li>
+    </ul>
+  </div>
+
+  <div class="col">
+    <p class="note"><b>Still open.</b> One router crash (a timer used after its runtime shut down, which silently disables that router's Redis health monitor) is recorded but not explained. For finding 11, the exact concurrent writer behind most of the test failures has not been identified, even though the bug itself is reproduced.</p>
+  </div>
+</section>
+
+<!-- 09 ------------------------------------------------------------------------------------ -->
+<section class="chapter" id="anatomy">
+  <header><span class="num">CHAPTER 09</span><h2>Anatomy of one bug</h2></header>
+  <div class="col">
+    <p class="lead">Finding 13 shows the whole method on one page: a symptom in a test run, a mechanism in the code, and a ten-line reproduction.</p>
+    <p><strong>The symptom.</strong> In run 2 a payment on the KV merchant read back as <code>failed</code>, a terminal status. Three minutes later the same payment read <code>processing</code>. A payment left a terminal status, which is never allowed. Shortly before the first read, an update to that payment had been answered with a server error, which on its own is fine: a 500 means "maybe".</p>
+  </div>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 760 440" role="img" aria-label="Sequence: the client cancels; the router saves cancelled in Redis, the queue append to Postgres fails, the client gets a 500. Reads then return cancelled. 180 seconds later the Redis entry expires and reads fall back to Postgres, returning requires_payment_method.">
+        <defs>
+          <marker id="m5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="d-head"/></marker>
+          <marker id="m5f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="d-head-f"/></marker>
+        </defs>
+        <rect x="20" y="20" width="120" height="36" rx="5" class="d-box-ink"/><text x="80" y="43" text-anchor="middle" class="d-t">client</text>
+        <rect x="230" y="20" width="120" height="36" rx="5" class="d-box-accent"/><text x="290" y="43" text-anchor="middle" class="d-t">router</text>
+        <rect x="440" y="20" width="120" height="36" rx="5" class="d-box-ink"/><text x="500" y="43" text-anchor="middle" class="d-t">redis</text>
+        <rect x="620" y="20" width="120" height="36" rx="5" class="d-box-ink"/><text x="680" y="43" text-anchor="middle" class="d-t">postgres</text>
+        <line x1="80" y1="56" x2="80" y2="432" class="d-life"/>
+        <line x1="290" y1="56" x2="290" y2="432" class="d-life"/>
+        <line x1="500" y1="56" x2="500" y2="432" class="d-life"/>
+        <line x1="680" y1="56" x2="680" y2="432" class="d-life"/>
+
+        <line x1="80" y1="92" x2="288" y2="92" class="d-line" marker-end="url(#m5)"/>
+        <text x="185" y="84" text-anchor="middle" class="d-l">cancel the payment</text>
+        <line x1="290" y1="126" x2="498" y2="126" class="d-line" marker-end="url(#m5)"/>
+        <text x="395" y="118" text-anchor="middle" class="d-l">① save status: cancelled  ✓</text>
+        <line x1="290" y1="160" x2="492" y2="160" class="d-fault"/>
+        <path d="M486 154 L498 166 M498 154 L486 166" class="d-fault"/>
+        <text x="395" y="152" text-anchor="middle" class="d-lf">② queue for postgres  ✗</text>
+        <line x1="290" y1="194" x2="82" y2="194" class="d-dash" marker-end="url(#m5)"/>
+        <text x="185" y="186" text-anchor="middle" class="d-l">500 Something went wrong</text>
+
+        <line x1="80" y1="236" x2="288" y2="236" class="d-line" marker-end="url(#m5)"/>
+        <text x="185" y="228" text-anchor="middle" class="d-l">read the payment</text>
+        <line x1="290" y1="262" x2="498" y2="262" class="d-line" marker-end="url(#m5)"/>
+        <text x="395" y="254" text-anchor="middle" class="d-l">found in the hash</text>
+        <line x1="290" y1="288" x2="82" y2="288" class="d-dash" marker-end="url(#m5)"/>
+        <text x="185" y="280" text-anchor="middle" class="d-lm">status: cancelled</text>
+
+        <rect x="20" y="310" width="720" height="26" rx="4" class="d-band"/>
+        <text x="380" y="327" text-anchor="middle" class="d-l">180 seconds after the last write, the Redis entry expires</text>
+
+        <line x1="80" y1="364" x2="288" y2="364" class="d-line" marker-end="url(#m5)"/>
+        <text x="185" y="356" text-anchor="middle" class="d-l">read the payment</text>
+        <line x1="290" y1="390" x2="678" y2="390" class="d-line" marker-end="url(#m5)"/>
+        <text x="585" y="382" text-anchor="middle" class="d-l">Redis has no copy, read Postgres</text>
+        <line x1="290" y1="420" x2="82" y2="420" class="d-fault" marker-end="url(#m5f)"/>
+        <text x="185" y="412" text-anchor="middle" class="d-lfm">status: requires_payment_method</text>
+      </svg>
+    </div>
+    <figcaption><b>Figure 5.</b> The local reproduction, using a cancel. The cancel is reported as failed, then served as real, then silently undone: Postgres never received the change, so when Redis forgets it, the payment's history rewinds.</figcaption>
+  </figure>
+
+  <div class="col">
+    <p><strong>The mechanism.</strong> The router's KV write path (<code>kv_wrapper</code> in <code>storage_impl/src/redis/kv_store.rs</code>) sends two commands: write the object's new state into its Redis hash, then append the change to the drainer stream. Nothing ties them together. In run 2 the router had just decided Redis was unreachable and flipped a flag; the first command had already gone through and the second was refused by that flag. Nothing undoes the first.</p>
+    <p><strong>The reproduction.</strong> On a laptop, Redis's access control can forbid just the stream-append command. Create a KV payment, forbid appends, cancel it (500), allow appends again, read it (<code>cancelled</code>), check Postgres (<code>requires_payment_method</code>), wait three minutes, read it again (<code>requires_payment_method</code>). The same result every time.</p>
+    <p><strong>The second trigger.</strong> The soak run found a worse route into the same gap. Antithesis froze a router for 31 seconds just after it sent the very first write of a new payment attempt. Redis performed the write, but the router gave up waiting for the reply and never sent the expiry or the queue append. The payment was later confirmed and charged at the bank; every update to it was dropped by the drainer because Postgres had no row to update. Another object in the same timeline was left in Redis with no expiry at all, so it will never reach Postgres.</p>
+    <p class="note"><b>The fix direction</b> written into the report: send the write, its expiry and the queue append as one atomic unit (Redis supports this with <code>MULTI</code>/<code>EXEC</code> or a small script), so they either all happen or none do.</p>
+  </div>
+</section>
+
+<!-- 10 ------------------------------------------------------------------------------------ -->
+<section class="chapter" id="files">
+  <header><span class="num">CHAPTER 10</span><h2>Where things live, and what is next</h2></header>
+  <div class="col">
+    <p class="lead">Everything is in the <code>antithesis/</code> folder of the Hyperswitch clone, on the branch <code>antithesis-workload</code>.</p>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Path</th><th>What it is</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">README.md</td><td>Short technical description of the workload, properties and settings.</td></tr>
+        <tr><td class="mono">STATUS.md</td><td>The table of findings and the list of open questions.</td></tr>
+        <tr><td class="mono">payments/config/docker-compose.yaml</td><td>The eleven containers Antithesis starts.</td></tr>
+        <tr><td class="mono">payments/driver/src/main.rs</td><td>The driver: actions, the model and most properties.</td></tr>
+        <tr><td class="mono">payments/driver/src/bin/processor.rs</td><td>The mock bank and its ledger.</td></tr>
+        <tr><td class="mono">payments/sut/antithesis.patch</td><td>The small set of checks added inside Hyperswitch.</td></tr>
+        <tr><td class="mono">payments/scripts/</td><td>Build, local run, local fault injection and launch scripts.</td></tr>
+        <tr><td class="mono">payments/findings/01-… to 14-…</td><td>One issue per bug, each with a reproduction.</td></tr>
+        <tr><td class="mono">payments/findings/RUNS.md</td><td>Every Antithesis run, its purpose and its compute hours.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="col">
+    <h3>Trying it yourself</h3>
+    <p>From <code>antithesis/payments</code>, with Docker installed, this builds the images and runs the driver against the stack for five minutes on your machine, without faults:</p>
+  </div>
+  <pre class="cmd">scripts/build.sh               # builds every image (the first Hyperswitch build is slow)
+scripts/local-run.sh 300       # 5 minutes of driver traffic, prints any failed checks
+scripts/local-chaos.sh 900 1   # 15 minutes with the home-made fault injector, seed 1</pre>
+  <div class="col">
+    <h3>What is next</h3>
+    <ul>
+      <li>Finish triaging the four-hour soak run and summarize it.</li>
+      <li>Later runs log one trace line per driver action, which should identify the writer behind finding 11 and make future triage faster.</li>
+      <li>About 296 compute hours remain, enough for another long run or for debugging sessions at specific failing moments.</li>
+      <li>The fourteen write-ups are ready to file with the Hyperswitch maintainers; none has been filed yet.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- Glossary ------------------------------------------------------------------------------ -->
+<section class="chapter" id="glossary">
+  <header><span class="num">REFERENCE</span><h2>Glossary</h2></header>
+  <dl class="gloss">
+    <dt>3DS</dt><dd>3-D Secure: the bank's extra identity check, usually a page or a phone code the customer approves.</dd>
+    <dt>acknowledged</dt><dd>A request that got a success answer (2xx). The system has promised it happened.</dd>
+    <dt>API key</dt><dd>The secret string a merchant sends with each request to prove who it is. It can be revoked.</dd>
+    <dt>authorize / capture</dt><dd>The bank approving and holding the money / the money actually being taken.</dd>
+    <dt>compute hour</dt><dd>Antithesis's billing unit; one wall-clock hour of a standard run uses 48.</dd>
+    <dt>connector</dt><dd>Hyperswitch's word for a payment processor integration. The test uses one called <span class="mono">phonypay</span>.</dd>
+    <dt>connector_transaction_id</dt><dd>The processor's own reference for a charge. Without it, Hyperswitch cannot ask the processor about the payment.</dd>
+    <dt>drainer</dt><dd>The worker that copies KV-mode writes from Redis into Postgres.</dd>
+    <dt>driver</dt><dd>The test program that plays the shops and their customers.</dd>
+    <dt>eventually</dt><dd>The driver step that stops all faults and checks that the system recovered and agrees with itself.</dd>
+    <dt>fault</dt><dd>A deliberate failure: a killed, paused or slowed container, a network split, a clock jump.</dd>
+    <dt>force_sync</dt><dd>A read that asks Hyperswitch to check the payment's latest state with the processor first.</dd>
+    <dt>input hash, vtime</dt><dd>The address of a moment in Antithesis: which timeline, and how many simulated seconds into it.</dd>
+    <dt>KV mode</dt><dd>A per-merchant setting where writes go to Redis first and reach Postgres later through the drainer.</dd>
+    <dt>model</dt><dd>The driver's own record of everything it was told, used to judge each new answer.</dd>
+    <dt>panic</dt><dd>A Rust program deciding it cannot continue and crashing on purpose.</dd>
+    <dt>payment intent / attempt</dt><dd>The record of what the merchant wants charged / one try at charging it through one processor.</dd>
+    <dt>property</dt><dd>A named check, reported by Antithesis as passing or failing across all timelines.</dd>
+    <dt>reproducer</dt><dd>A short script that triggers a bug on an ordinary machine, without Antithesis.</dd>
+    <dt>router</dt><dd>Hyperswitch's API server.</dd>
+    <dt>scheduler</dt><dd>Hyperswitch's background job system: a producer that finds due jobs and a consumer that runs them.</dd>
+    <dt>terminal status</dt><dd><span class="mono">succeeded</span>, <span class="mono">failed</span> or <span class="mono">cancelled</span>: a payment's final state.</dd>
+    <dt>TTL</dt><dd>Time to live: how long a Redis entry lasts before it is deleted automatically.</dd>
+  </dl>
+</section>
+
+<p class="colophon">Written from the harness's own files on the <span class="mono">antithesis-workload</span> branch (README, STATUS, findings 01–14 and the runs ledger) while the soak run was still in progress. Hyperswitch version tested: <span class="mono">d09c160698ca4e3f01b9aa11cf39230aa4aa1105</span>.</p>
+
+</div>
+</body>
+</html>
