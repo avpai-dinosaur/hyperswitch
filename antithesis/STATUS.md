@@ -43,8 +43,14 @@ cause was this type check.) Runs and hours: `payments/findings/RUNS.md`.
   so the state that yields IR_39 is not reproduced yet.
 * `router never panics after startup` (Antithesis run `8b5786f45a5167bfb560f65363eda25b-68-0`,
   input hash `-5501261199429569196`, vtime `427.8886`): router2 panicked on a `tokio-rt-worker` with
-  `A Tokio 1.x context was found, but it is being shutdown.` (`tokio-1.50.0/src/runtime/time/entry.rs:602`)
-  1.4 s after a fault stopped Redis and 11 ms before router2 logged "The redis server failed" and
-  began stopping its server; so it isn't router2's main runtime shutting down, probably a timer on
-  a runtime some component creates and drops. No backtrace (RUST_BACKTRACE is off in runs); a
-  debugging session at that moment could get one.
+  `A Tokio 1.x context was found, but it is being shutdown.` (`tokio-1.50.0/src/runtime/time/entry.rs:602`,
+  the assert in `TimerEntry::poll_elapsed` that the timer's runtime is still running), 1.4 s after
+  a fault stopped Redis. 11 ms later router2 logged `Channel receiver error: channel closed`
+  (`crates/router/src/lib.rs:511`, `receiver_for_error`): the oneshot sender held by the cache
+  store's `RedisConnectionPool::on_error` monitor was dropped without sending, so the panicking
+  task was that monitor (its `sleep` / `timeout(ping)`). Effect: router2 kept serving with no Redis
+  monitor, so a later long Redis outage would no longer make it exit and restart. Which runtime
+  had shut down is not established: Hyperswitch creates none besides `#[tokio::main]`; a candidate
+  is a redis-rs shared reconnect future whose backoff `Sleep` was created while it was polled on an
+  actix-web worker's runtime. No backtrace (runtime binaries are stripped and RUST_BACKTRACE is
+  off); a debugging session at that moment could get one.
