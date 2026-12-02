@@ -17,7 +17,7 @@ services:
   redis:
     container_name: redis
     hostname: redis
-    image: redis:7.4-bookworm
+    image: hyperswitch-redis:latest
     platform: linux/amd64
     # Durable: every write is fsynced before Redis replies, so a killed Redis loses
     # nothing it acknowledged and any loss seen is Hyperswitch's.

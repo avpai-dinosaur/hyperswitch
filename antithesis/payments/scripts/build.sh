@@ -22,4 +22,4 @@ docker build -f "$STAGE/antithesis/payments/sut/Dockerfile" -t hyperswitch-sut:l
 docker build -f "$here/postgres/Dockerfile" -t hyperswitch-postgres:latest "$repo"
 docker build -f "$here/superposition/Dockerfile" -t hyperswitch-superposition:latest "$repo"
 docker build -f "$here/driver/Dockerfile" -t hyperswitch-driver:latest "$here"
-docker pull -q redis:7.4-bookworm
+docker pull -q redis:7.4-bookworm && docker tag redis:7.4-bookworm hyperswitch-redis:latest
