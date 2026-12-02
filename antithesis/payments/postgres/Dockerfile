@@ -10,4 +10,4 @@ COPY migrations /migrations
 COPY .github/data/payment_callback_config.sql /payment_callback_config.sql
 COPY --chmod=755 antithesis/payments/postgres/migrate.sh /usr/local/bin/migrate.sh
 RUN /usr/local/bin/migrate.sh && rm -rf /migrations
-CMD ["postgres", "-c", "max_connections=400", "-c", "fsync=on", "-c", "synchronous_commit=on"]
+CMD ["postgres", "-c", "max_connections=400", "-c", "fsync=on", "-c", "synchronous_commit=on", "-c", "tcp_keepalives_idle=30", "-c", "tcp_keepalives_interval=10", "-c", "tcp_keepalives_count=3"]
