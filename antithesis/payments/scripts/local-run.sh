@@ -35,6 +35,6 @@ for svc in $(docker compose config --services); do
   docker compose logs --no-color "$svc" > "$out/$svc.log" 2>&1
 done
 docker compose ps -a > "$out/ps.txt"
-docker compose stop >/dev/null 2>&1
+docker compose down -v >/dev/null 2>&1   # logs and SDK output are already copied out
 echo "output: $out"
 "$here/scripts/check-assertions.sh" "$out"
