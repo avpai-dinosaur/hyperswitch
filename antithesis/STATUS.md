@@ -31,7 +31,7 @@ cause was this type check.) Runs and hours: `payments/findings/RUNS.md`.
 | 10 | A transient Redis/Postgres error during API-key auth returns 401 "invalid API key" | Antithesis run 64587db1 + reproducer | confirmed |
 | 09 | After a short Redis restart, routers never resubscribe to cache invalidations; revoked keys/config changes stay stale on every router | fault injection, reproducer | confirmed |
 | 12 | Payment retrieve returns 404 "Payment does not exist" when listing the payment's refunds/disputes/captures/authorizations hits a transient storage error | Antithesis run 763b1601 (acked KV payment 404 during a Redis stop) + deterministic reproducer | confirmed |
-| 13 | KV: when the drainer-stream append fails after the Redis hash write, the write is served as committed and silently reverts when the Redis entry expires | Antithesis run 8b5786f4 (subagent triage) + deterministic reproducer (Redis ACL denies XADD) | confirmed |
+| 13 | KV: the Redis hash write and the drainer-stream append (and EXPIRE) are separate round trips; when the append fails or a lost reply skips it, the write is served as committed and later reverts, or never reaches Postgres (charged payment 404s; Redis-only objects with no TTL) | Antithesis runs 8b5786f4, 8f5054dd + deterministic reproducer (Redis ACL denies XADD) + proxy reproduction of the lost-reply trigger | confirmed |
 | 14 | A confirm whose payment_intent write commits but whose payment_attempt write fails leaves the payment stuck in `processing`: force_sync → 400 IR_39, confirm/cancel/update → IR_16 (explains the IR_39 anomaly) | Antithesis run 8f5054dd (soak) + deterministic reproducer (row lock + cancelled attempt UPDATE) | confirmed |
 
 ## Open anomalies (not yet root-caused)

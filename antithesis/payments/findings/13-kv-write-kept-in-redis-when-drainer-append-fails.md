@@ -1,4 +1,4 @@
-# KV mode: when the drainer-stream append fails, the write stays in Redis anyway; the API serves it as committed, then it silently reverts when the Redis entry expires
+# KV mode: when the drainer-stream append fails or is never sent, the write stays in Redis anyway; the API serves it as committed, then it silently reverts (or, for a new key, never reaches Postgres)
 
 `a payment never leaves a terminal status`
 
@@ -32,6 +32,22 @@ commands), or the Redis availability flag flips between the steps. `push_to_drai
 returns `RedisConnectionError` as soon as `RedisConnectionPool::on_error` has marked Redis
 unavailable, even if the write to Redis just succeeded. That path also returns before the
 `Failed to add entry in drainer stream` log line, so nothing is logged.
+
+The same gap is hit before the append, too. `set_hash_field_if_not_exist`
+(`crates/redis_interface/src/module/redis_rs/commands.rs`) sends `HSETNX` and then a separate
+`EXPIRE`, and `kv_wrapper` only queues the `XADD` after both return. When Redis executes the
+`HSETNX` but the router doesn't get the reply in time (`default_command_timeout`, 30 s: a paused
+or overloaded router, a slow network), the call errors, so **neither the `EXPIRE` nor the
+`XADD` is sent**. The object exists only in Redis, nothing is logged about the stream, and:
+
+* later updates of that object are served from Redis and queued to the drainer as `UPDATE …
+  WHERE attempt_id = …`, which match no row in Postgres and are dropped (the drainer treats 0
+  affected rows as success);
+* when the `HSETNX` created the hash key, the key gets no TTL at all: the object lives in Redis
+  forever and never reaches Postgres (so it is also missing from list endpoints, which read
+  Postgres);
+* otherwise it disappears when the key's existing TTL runs out: a payment that was confirmed and
+  charged at the processor then returns 404, and can no longer be refunded or synced.
 
 Fix direction: make the hash write and the stream append atomic (one `MULTI`/`EXEC`, or a Lua
 script, on the same connection), or roll back the hash write when the append fails; and reuse
@@ -81,5 +97,25 @@ marker `kv update written to redis but drainer stream append failed` fired for k
 drainers were healthy and drained everything else; 180.7 s after that write (TTL 180 s), at
 206.24, the payment read back as `processing`, the state Postgres had. Across the run the
 update and insert variants of the marker fired in 78 and 176 router processes.
+
+Run [`8f5054dd299cbc016f259a21717112e8-68-0`](https://orbitinghail.antithesis.com/run?run_id=8f5054dd299cbc016f259a21717112e8-68-0),
+input hash `-9217379747978558574`, vtime `127.9158` (`drainer update query matches a row in
+postgres`), the reply-lost trigger: a create of `pay_ant_000010` (KV merchant) on router2
+wrote the intent (hash, `EXPIRE`, stream entry) and then the attempt's `HSETNX`, which Redis
+executed at ~50.16 (seen with `MONITOR` in a branch of the run), while router2 was paused for
+31.75 s from 49.56. On resuming at 81.31 router2 returned 500: no `EXPIRE` (the key's TTL kept
+following the intent's own `EXPIRE`) and no `XADD` for the attempt; Postgres had the intent and
+no attempt row from then on (checked at 80.98, 83.07, 90.85, 99.14, 127.95), and
+`GET /payments/list` logged `payment_attempts missing for payment_id pay_ant_000010`. At ~125.5 a
+confirm read the attempt from Redis and charged it at the processor (`pp_00000065`); its attempt
+`UPDATE` reached drainer1 at 127.92 and matched 0 rows. In the same branch `pay_ant_000014`'s
+interrupted intent `HSETNX` left a Redis-only payment with TTL -1. Reproduced locally by
+pointing a router at a TCP proxy that forwards the attempt's `HSETNX` but holds the replies for
+35 s: the create returned 500 after 35 s, Redis had both fields with only the intent's TTL, the
+stream and Postgres had no attempt, a later confirm charged the payment, the drainer's update
+matched 0 rows, and after the hash expired `GET` returned `404 HE_02` while the list was empty.
+Two other failures of the same property in that run (drainer2, input hashes
+`1122486074713708274` and `-178685282293135342`) follow the append-failure variant above (the
+`kv insert written to redis but drainer stream append failed` marker fired).
 
 Known status: no matching public report found (searched juspay/hyperswitch issues and PRs).
