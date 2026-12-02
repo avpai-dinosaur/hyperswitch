@@ -39,7 +39,7 @@ fn env_list(name: &str, default: &str) -> Vec<String> {
 
 static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
-/// Records what a rule did: a hegel note, and a log line when DRIVER_TRACE is set (local runs).
+/// Records what a rule did: a hegel note, and a log line when DRIVER_TRACE is set.
 fn note(tc: &TestCase, msg: &str) {
     if *TRACE.get_or_init(|| std::env::var("DRIVER_TRACE").is_ok_and(|v| !v.is_empty())) {
         println!("[trace] {msg}");

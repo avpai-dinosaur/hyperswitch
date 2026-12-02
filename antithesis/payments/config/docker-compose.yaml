@@ -98,3 +98,6 @@ services:
     environment:
       ROUTER_URLS: http://router1:8080,http://router2:8080
       PROCESSOR_URL: http://processor:8090
+      # One "[trace]" log line per driver operation (payment/refund ids, router, response), so
+      # triage can see which requests touched an object.
+      DRIVER_TRACE: "1"
