@@ -291,7 +291,7 @@ impl State {
             "a payment response has the amount it was created with",
             &json!({
                 "merchant": key.0, "payment_id": key.1, "got": got, "expected_one_of": amounts,
-                "creates": p.creates, "source": source,
+                "creates": p.creates, "updates": p.updates, "source": source,
             })
         );
         let status = body["status"].as_str().unwrap_or("");

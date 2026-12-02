@@ -1,22 +1,19 @@
 # Status / blockers
 
-## BLOCKER (2026-12-02 03:48 UTC): every Antithesis launch is rejected
+## Launches
 
-`snouty launch` returns `Error: the Antithesis API rejected the request — Note: Request
-validation failed.` (HTTP 400 from the tenant, trace id e.g. `f56e98f050a7fb75230b86bc0efa7907`)
-for every request, including a trivial one-container config, with any parameters.
-`snouty doctor` passes. The last run anyone launched on the tenant was at 02:46 UTC
-(`8ba0943d…`, influxdb3-core). No compute hours have been spent on this task.
+Launching works again (since 2026-12-02 ~14:30 UTC) through a workaround in
+`payments/scripts/launch.sh`. The tenant now type-checks launch params, but snouty 0.11.0 sends
+every param as a JSON string, so:
 
-What I ruled out: compose anchors, a public `redis` image, test templates in two containers,
-image sizes (now ~5 GB total), report recipients, tier/setup-timeout, VCS params. A trivial
-config fails the same way, so the cause is on the tenant/API side (for example a compute cap
-or permission), not the workload.
+* `antithesis.is_ephemeral` (sent when there's no `--source`) is rejected: `launch.sh` passes
+  `--source hyperswitch`;
+* `antithesis.max_compute_hours` is rejected: when snouty's request fails, `launch.sh` resends
+  snouty's printed params with `max_compute_hours` as a number straight to
+  `/api/v1/launch/basic_test`.
 
-**Needs you:** check the tenant's compute cap / launch permissions, or contact
-<support@antithesis.com> with the trace id above. `~/hs-retry-launch.sh` retries the full
-build/validate/launch every 20 minutes; meanwhile I test locally with a fault injector
-(`payments/scripts/local-chaos.sh`).
+(Before that, from 03:20 UTC, every launch was rejected with "Request validation failed"; the
+cause was this type check.) Runs and hours: `payments/findings/RUNS.md`.
 
 ## Findings so far (`payments/findings/`)
 
@@ -27,7 +24,7 @@ build/validate/launch every 20 minutes; meanwhile I test locally with a fault in
 | 03 | Router can't start while Superposition is down despite `backup_file_path` | bring-up, reproducer | confirmed |
 | 04 | Scheduler producer panics with WARN + default log format; no task ever runs | workload (panic hook + eventually), reproducer | confirmed |
 | 05 | Scheduler tasks stranded in `processing` when a consumer dies mid-batch / append fails | fault injection, reproducer | confirmed |
-| 06 | Drainer panics on Postgres connection timeout and leaves its shard locked | fault injection (panic hook), reproducer | confirmed |
+| 06 | Drainer panics on Postgres connection timeout: shard stays locked, and the drainer can no longer exit/restart after a Redis outage (run 2: drained nothing for 330+ s, acked KV payments lost/reverted) | fault injection (panic hook), reproducer, Antithesis runs 1-2 | confirmed |
 | 07 | Revoked API key keeps authenticating for up to ~1 h (stale cache write-back; open PR #14981) | fault injection, reproducer | confirmed, known fix pending |
 | 08 | Rejected amount update on a 3DS-pending payment still changes its amount; payment succeeds for an amount never charged | workload (processor ledger), reproducer | confirmed |
 | 11 | KV: payment-attempt updates write a stale whole copy to Redis; the async card save reverts the authorization (refunds fail, 3DS never syncs) | Antithesis run 64587db1 symptom + deterministic reproducer | confirmed |

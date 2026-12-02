@@ -815,11 +815,19 @@ impl Workload {
             let known = s.payments.get(&key);
             let amount = item["amount"].as_i64();
             assert_always!(
-                known.is_some_and(|p| p.may_exist() && amount.is_some_and(|a| p.possible_amounts().contains(&a))),
+                known.is_some_and(|p| p.may_exist()),
                 "a payment list only shows the merchant's own payments",
                 &json!({"merchant": m, "payment_id": id, "amount": amount,
                         "model": known.map(|p| json!({"creates": p.creates}))})
             );
+            if let Some(p) = known {
+                assert_always!(
+                    amount.is_some_and(|a| p.possible_amounts().contains(&a)),
+                    "a payment list shows an amount the payment was created or updated with",
+                    &json!({"merchant": m, "payment_id": id, "amount": amount,
+                            "creates": p.creates, "updates": p.updates})
+                );
+            }
             if let (Some(p), Some(status)) = (known, item["status"].as_str()) {
                 if payment_terminal(status) {
                     if let Some(t) = &p.terminal {
