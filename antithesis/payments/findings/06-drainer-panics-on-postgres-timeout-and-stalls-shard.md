@@ -118,6 +118,12 @@ KV merchant:
 What kept the drainers' Redis connection from answering after Redis came back isn't identified
 from the logs (drainer2's subscriber connection did get a `Disconnection` push at 312.49).
 
+The same happened in run [`763b16010e2aadeea21a1444983bee17-68-0`](https://orbitinghail.antithesis.com/run?run_id=763b16010e2aadeea21a1444983bee17-68-0):
+both drainers panicked at `connection.rs:61` around vtime 250, crossed the Redis threshold, and
+logged `lock_stream` Redis timeouts for the rest of the run; acknowledged KV payment
+`pay_ant_001068` returned 404 at vtime 573.15 (input hash `6155376143575738309`) and
+`pay_ant_001063` was listed `processing` but retrieved `succeeded` at 695.10.
+
 Earlier evidence:
 
 * Found by the Antithesis workload's local fault-injection run (`scripts/local-chaos.sh`, seed 1:
