@@ -75,6 +75,8 @@ pub struct Payment {
     pub id: String,
     pub card: Card,
     pub creates: Vec<Create>,
+    /// Amount updates sent before confirmation, in order.
+    pub updates: Vec<Create>,
     pub created_at: Instant,
     pub last_write: Instant,
     pub terminal: Option<Obs>,
@@ -87,8 +89,16 @@ pub struct Payment {
 }
 
 impl Payment {
-    /// Amounts the payment can have: the acknowledged create's, else any unknown one's.
+    /// Amounts the payment can show: the create's and every update's that wasn't rejected.
+    /// Concurrent updates commit in any order, and lists read Postgres, which can lag.
     pub fn possible_amounts(&self) -> Vec<i64> {
+        let mut amounts = self.created_amounts();
+        amounts.extend(self.updates.iter().filter(|u| u.outcome != Outcome::Rejected).map(|u| u.amount));
+        amounts
+    }
+
+    /// Amounts the create can have set: the acknowledged create's, else any unknown one's.
+    fn created_amounts(&self) -> Vec<i64> {
         let acked: Vec<i64> = self
             .creates
             .iter()
@@ -113,7 +123,7 @@ impl Payment {
         self.creates.iter().any(|c| c.outcome != Outcome::Rejected)
     }
 
-    /// The amount Hyperswitch charged, if known.
+    /// The payment's amount, if the model knows it exactly (no updates, one possible create).
     pub fn amount(&self) -> Option<i64> {
         let a = self.possible_amounts();
         (a.len() == 1).then(|| a[0])

@@ -51,7 +51,11 @@ impl Resp {
 
     pub fn summary(&self) -> String {
         match self {
-            Resp::Ok(s, _) => format!("{s}"),
+            Resp::Ok(s, v) => match (v["status"].as_str(), v["amount"].as_i64()) {
+                (Some(st), Some(a)) => format!("{s} {st} amount={a}"),
+                (Some(st), None) => format!("{s} {st}"),
+                _ => format!("{s}"),
+            },
             Resp::Redirect(s) => format!("{s}"),
             Resp::Client(s, _) => format!(
                 "{s} {} {}",

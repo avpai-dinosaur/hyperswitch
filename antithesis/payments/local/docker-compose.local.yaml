@@ -28,6 +28,7 @@ services:
       PROCESSOR_URL: http://processor:8090
       EVENTUALLY_DISABLED: ${EVENTUALLY_DISABLED:-1}
       EVENTUALLY_AFTER_SECS: ${EVENTUALLY_AFTER_SECS:-}
+      DRIVER_TRACE: ${DRIVER_TRACE:-}
 networks:
   default:
     internal: true

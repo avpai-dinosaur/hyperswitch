@@ -37,6 +37,16 @@ fn env_list(name: &str, default: &str) -> Vec<String> {
         .collect()
 }
 
+static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Records what a rule did: a hegel note, and a log line when DRIVER_TRACE is set (local runs).
+fn note(tc: &TestCase, msg: &str) {
+    if *TRACE.get_or_init(|| std::env::var("DRIVER_TRACE").is_ok_and(|v| !v.is_empty())) {
+        println!("[trace] {msg}");
+    }
+    tc.note(msg);
+}
+
 fn log(msg: impl AsRef<str>) {
     println!("[driver] {}", msg.as_ref());
 }
@@ -214,6 +224,7 @@ impl Workload {
                 id: id.clone(),
                 card,
                 creates: vec![],
+                updates: vec![],
                 created_at: now,
                 last_write: now,
                 terminal: None,
@@ -255,7 +266,7 @@ impl Workload {
         let start = Instant::now();
         let resp = self.http.post(&self.url(router, "/payments"), &self.key(m), &body);
         let end = Instant::now();
-        tc.note(&format!("create {id} m{m} r{router} {card:?} confirm={confirm} -> {}", resp.summary()));
+        note(tc, &format!("create {id} m{m} amount={amount} r{router} {card:?} confirm={confirm} -> {}", resp.summary()));
         let outcome = match &resp {
             Resp::Ok(..) => Outcome::Acked,
             Resp::Client(..) => Outcome::Rejected,
@@ -345,7 +356,7 @@ impl Workload {
             &body,
         );
         let end = Instant::now();
-        tc.note(&format!("confirm {} m{} r{router} -> {}", key.1, key.0, resp.summary()));
+        note(tc, &format!("confirm {} m{} r{router} -> {}", key.1, key.0, resp.summary()));
         {
             let mut s = self.state.lock();
             if let Some(p) = s.payments.get_mut(&key) {
@@ -383,7 +394,7 @@ impl Workload {
             &self.key(key.0),
         );
         let end = Instant::now();
-        tc.note(&format!("retrieve {} m{} r{router} sync={force_sync} -> {}", key.1, key.0, resp.summary()));
+        note(tc, &format!("retrieve {} m{} r{router} sync={force_sync} -> {}", key.1, key.0, resp.summary()));
         match &resp {
             Resp::Ok(_, v) => {
                 self.record_payment_response(&key, v, start, end, "retrieve", router);
@@ -450,7 +461,7 @@ impl Workload {
             .and_then(|u| u.find("/payments/").map(|i| u[i..].to_owned()));
         if let (true, Some(path)) = (via_redirect, &return_path) {
             let r = self.http.get(&self.url(router, path), &[]);
-            tc.note(&format!("redirect {} -> {}", key.1, r.summary()));
+            note(tc, &format!("redirect {} -> {}", key.1, r.summary()));
             assert_sometimes!(
                 matches!(r, Resp::Ok(..) | Resp::Redirect(_)),
                 "a customer returns from a 3DS challenge through the redirect endpoint"
@@ -462,7 +473,7 @@ impl Workload {
             &self.key(key.0),
         );
         let end = Instant::now();
-        tc.note(&format!("3ds sync {} success={success} -> {}", key.1, resp.summary()));
+        note(tc, &format!("3ds sync {} success={success} -> {}", key.1, resp.summary()));
         if let Resp::Ok(_, v) = &resp {
             let status = v["status"].as_str().unwrap_or("");
             let expected = if success { "succeeded" } else { "failed" };
@@ -476,6 +487,59 @@ impl Workload {
             );
             assert_sometimes!(status == expected, "a 3DS payment syncs to the processor's outcome");
             self.record_payment_response(&key, v, start, end, "3ds_sync", router);
+        }
+    }
+
+    /// Changes the amount of a payment that hasn't been confirmed yet.
+    fn update_payment(&self, tc: &TestCase) {
+        let Some(key) = self.draw_payment(tc, |p| {
+            p.may_exist() && matches!(p.status(), Some("requires_confirmation" | "requires_payment_method"))
+        }) else {
+            return;
+        };
+        let router = self.draw_router(tc);
+        let (amount, before) = {
+            let mut s = self.state.lock();
+            let amount = s.fresh_amount();
+            let Some(p) = s.payments.get_mut(&key) else { return };
+            p.updates.push(Create { amount, outcome: Outcome::Unknown });
+            (amount, p.terminal.clone())
+        };
+        let start = Instant::now();
+        let resp = self.http.post(
+            &self.url(router, &format!("/payments/{}", key.1)),
+            &self.key(key.0),
+            &json!({"amount": amount, "description": "antithesis update"}),
+        );
+        let end = Instant::now();
+        note(tc, &format!("update {} m{} amount={amount} r{router} -> {}", key.1, key.0, resp.summary()));
+        let outcome = match &resp {
+            Resp::Ok(..) => Outcome::Acked,
+            Resp::Client(..) => Outcome::Rejected,
+            _ => Outcome::Unknown,
+        };
+        {
+            let mut s = self.state.lock();
+            if let Some(p) = s.payments.get_mut(&key) {
+                if let Some(u) = p.updates.iter_mut().rev().find(|u| u.amount == amount) {
+                    u.outcome = outcome;
+                }
+                p.last_write = end;
+            }
+        }
+        match &resp {
+            Resp::Ok(_, v) => {
+                assert_always!(
+                    before.is_none(),
+                    "a payment in a terminal status never has its amount changed",
+                    &json!({"merchant": key.0, "payment_id": key.1,
+                            "terminal": before.as_ref().map(|t| &t.status), "new_amount": amount})
+                );
+                assert_sometimes!(true, "a payment's amount is updated before confirmation");
+                self.record_payment_response(&key, v, start, end, "update", router);
+            }
+            Resp::Client(..) => assert_sometimes!(true, "a payment update is rejected"),
+            _ => self.note_unknown("update", &resp),
         }
     }
 
@@ -503,7 +567,7 @@ impl Workload {
             &json!({"cancellation_reason": "requested_by_customer"}),
         );
         let end = Instant::now();
-        tc.note(&format!("cancel {} m{} r{router} -> {}", key.1, key.0, resp.summary()));
+        note(tc, &format!("cancel {} m{} r{router} -> {}", key.1, key.0, resp.summary()));
         match &resp {
             Resp::Ok(_, v) => self.record_payment_response(&key, v, start, end, "cancel", router),
             Resp::Client(..) => assert_sometimes!(true, "a cancel is rejected"),
@@ -596,7 +660,7 @@ impl Workload {
         let start = Instant::now();
         let resp = self.http.post(&self.url(router, "/refunds"), &self.key(pkey.0), &body);
         let end = Instant::now();
-        tc.note(&format!("refund {} on {} amount={amount}/{payment_amount} -> {}", rkey.1, pkey.1, resp.summary()));
+        note(tc, &format!("refund {} on {} amount={amount}/{payment_amount} -> {}", rkey.1, pkey.1, resp.summary()));
         {
             let mut s = self.state.lock();
             if let Some(p) = s.payments.get_mut(&pkey) {
@@ -669,7 +733,7 @@ impl Workload {
             &self.key(rkey.0),
         );
         let end = Instant::now();
-        tc.note(&format!("refund retrieve {} r{router} -> {}", rkey.1, resp.summary()));
+        note(tc, &format!("refund retrieve {} r{router} -> {}", rkey.1, resp.summary()));
         match &resp {
             Resp::Ok(_, v) => {
                 let status = v["status"].as_str().unwrap_or("").to_owned();
@@ -806,7 +870,7 @@ impl Workload {
             &admin(),
             None,
         );
-        tc.note(&format!("revoke {key_id} via r{revoke_router} -> {}", revoke.summary()));
+        note(tc, &format!("revoke {key_id} via r{revoke_router} -> {}", revoke.summary()));
         let mut rec = rec;
         if matches!(revoke, Resp::Ok(..)) {
             rec.revoked_at = Some(Instant::now());
@@ -832,7 +896,7 @@ impl Workload {
         let k = &candidates[tc.draw(gs::integers::<usize>().min_value(0).max_value(candidates.len() - 1))];
         let router = self.draw_router(tc);
         let resp = self.http.get(&self.url(router, "/payments/list?limit=1"), &[("api-key", k.api_key.as_str())]);
-        tc.note(&format!("probe revoked {} on r{router} -> {}", k.key_id, resp.summary()));
+        note(tc, &format!("probe revoked {} on r{router} -> {}", k.key_id, resp.summary()));
         if resp.unknown() {
             return;
         }
@@ -965,6 +1029,28 @@ impl Workload {
                     verified.insert(key.clone());
                     self.record_payment_response(key, v, start, end, "eventually", 1);
                     let status = v["status"].as_str().unwrap_or("");
+                    if status == "succeeded" {
+                        let merchant_id = &self.merchants[key.0].id;
+                        if let Resp::Ok(_, l) = self.slow_http.get(
+                            &format!("{}/test/lookup/{merchant_id}/{}", self.processor, key.1),
+                            &[],
+                        ) {
+                            let charged: Vec<i64> = l["payments"]
+                                .as_array()
+                                .into_iter()
+                                .flatten()
+                                .filter(|p| p["status"] == "succeeded")
+                                .filter_map(|p| p["amount"].as_i64())
+                                .collect();
+                            let amount = v["amount"].as_i64();
+                            assert_always!(
+                                charged.len() == 1 && amount == Some(charged[0]),
+                                "once faults stop, a succeeded payment was charged exactly its amount at the processor",
+                                &json!({"merchant": key.0, "payment_id": key.1, "hyperswitch_amount": amount,
+                                        "processor_charges": charged})
+                            );
+                        }
+                    }
                     if let (Some(success), false) = (completed, cancel) {
                         let expected = if success { "succeeded" } else { "failed" };
                         assert_always!(
@@ -1092,6 +1178,12 @@ impl Workload {
     fn r_complete_three_ds(&self, tc: TestCase) {
         let _g = self.quiesce.read();
         self.complete_three_ds(&tc);
+    }
+
+    #[rule(groups = ["main"], weight = 2)]
+    fn r_update_payment(&self, tc: TestCase) {
+        let _g = self.quiesce.read();
+        self.update_payment(&tc);
     }
 
     #[rule(groups = ["main"], weight = 2)]
