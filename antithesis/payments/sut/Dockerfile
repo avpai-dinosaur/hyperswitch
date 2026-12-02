@@ -38,9 +38,11 @@ RUN for b in router scheduler drainer; do \
       [ "$(readelf -S /symbols/$b | grep -c debug_info)" -gt 0 ] || { echo "$b: no debug info"; exit 1; }; \
       echo "$b: instrumented"; \
     done
-# The runtime copies drop debug info (build ids and sancov sections stay); the unstripped
-# copies in /symbols are what Antithesis symbolizes with.
-RUN strip --strip-debug /out/router /out/scheduler /out/drainer \
+# Keep the images small (the simulation's disks are RAM-backed): the runtime copies drop
+# everything not loaded at run time (build ids and sancov sections stay), and the copies in
+# /symbols, which Antithesis symbolizes with, keep their debug info zlib-compressed.
+RUN strip --strip-all /out/router /out/scheduler /out/drainer \
+ && for b in router scheduler drainer; do objcopy --compress-debug-sections=zlib-gabi /symbols/$b; done \
  && for b in router scheduler drainer; do \
       [ "$(readelf -n /out/$b | grep 'Build ID')" = "$(readelf -n /symbols/$b | grep 'Build ID')" ] || { echo "$b: build id changed"; exit 1; }; \
       readelf -S /out/$b | grep -q __sancov_guards || { echo "$b: stripped sancov"; exit 1; }; \
