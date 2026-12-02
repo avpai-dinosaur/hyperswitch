@@ -86,9 +86,8 @@ services:
   processor:
     container_name: processor
     hostname: processor
-    image: hyperswitch-driver:latest
+    image: hyperswitch-processor:latest
     platform: linux/amd64
-    command: ["/usr/local/bin/processor"]
 
   driver:
     container_name: driver
